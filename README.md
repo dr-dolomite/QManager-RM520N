@@ -1,5 +1,16 @@
 # QManager
 
+> [!IMPORTANT]
+> **Development has moved.** QManager for the RM520N-GL is now developed in the QManager
+> monorepo, together with the other QManager editions. This repository stays the public home
+> of RM520N releases: every new release is still published here, so the install commands,
+> in-app updates and release downloads keep working as before. The monorepo is private for
+> now and will be public later.
+>
+> Please keep reporting issues here. Pull requests can no longer be merged in this
+> repository. Open ones are reviewed, and an accepted change is applied in the monorepo with
+> its author credited and ships in the next release.
+
 <div align="center">
   <img src="public/qmanager-mark.svg" alt="QManager" width="120" />
   <h3>A modern, custom GUI for Quectel modem management</h3>
