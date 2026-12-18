@@ -102,7 +102,7 @@ A `qcmd` response begins with the echoed command line, and that line names the s
 awk -F',' 'index($0,"+QMAP:")==1 && index($0,"\"IPPT_NAT\"") {print $2+0; exit}'
 ```
 
-Measured on the RM520N-GL (serial `61368cd2`, 2026-10-12, no `ippt_config.json`): the modem answered `IPPT_NAT` `1`, `usbnet` `1` (ECM), `DHCPV4DNS` `enable`. The old parsers reported `0` / `0` (RMNET) / `disabled` from the same captured text; the new ones report `1` / `1` / `enabled`. The RG501Q-EU was not run.
+Measured on the RM520N-GL (serial `<rm520n-unit>`, 2026-10-12, no `ippt_config.json`): the modem answered `IPPT_NAT` `1`, `usbnet` `1` (ECM), `DHCPV4DNS` `enable`. The old parsers reported `0` / `0` (RMNET) / `disabled` from the same captured text; the new ones report `1` / `1` / `enabled`. The RG501Q-EU was not run.
 
 - **Config-file-first is unchanged.** Once a POST has written `ippt_config.json`, the poller values are never read.
 - **The fix takes effect at the next boot after the update ships**, because the values are captured once at boot.
@@ -111,7 +111,7 @@ Measured on the RM520N-GL (serial `61368cd2`, 2026-10-12, no `ippt_config.json`)
 
 ### The Last applied strip
 
-`status-strip.tsx` — one `HERO_SHELL` card (`rounded-hero`). On the left: a 44px mode disc, the "Last applied" eyebrow, a title and a one-line blurb. On the right: five figures. Below a 48rem card each figure becomes a 42px receipt pill (key left, value right); from 48rem they sit in one wrapping row as stacked figures, each at least its own content width, so a long MAC wraps the row rather than overlapping its neighbour.
+`status-strip.tsx` — one `HERO_SHELL` card (`rounded-hero`). On the left: a 44px mode disc, the "Last applied" eyebrow, a title and a one-line blurb. On the right: five figures. Below a 48rem card each figure becomes a 40px receipt pill (key left, value right); from 48rem they sit in one wrapping row as stacked figures, each at least its own content width, so a long MAC wraps the row rather than overlapping its neighbour.
 
 | Figure | Value | Notes |
 | ------ | ----- | ----- |
@@ -154,7 +154,7 @@ A changed row shows a 7px `bg-primary` dot after its key. The dot is reserved on
 
 The note sits on the control, before the decision (Product Principle 6). It replaced the two page Banners (`active` and `reboot`), and because it is always mounted, changing Mode no longer pushes the card down. While Mode is dirty, **Apply and reboot** takes the `destructive` variant.
 
-The manual MAC entry is a raw `<input>` on `fieldVariants()` with `MAC_FIELD.INPUT` adding the 42px height and mono type. It does not use the `Input` primitive because `Input` carries `md:text-sm`, a **viewport** breakpoint that would override the row's type on a container-query surface. Typing strips non-hex characters, uppercases and re-inserts colons.
+The manual MAC entry is a raw `<input>` on `fieldVariants()` with `MAC_FIELD.INPUT` adding the control height (40px, 44px on a coarse pointer) and mono type. It does not use the `Input` primitive because `Input` carries `md:text-sm`, a **viewport** breakpoint that would override the row's type on a container-query surface. Typing strips non-hex characters, uppercases and re-inserts colons.
 
 Draft state is `Partial<Draft>` edits over a memoised baseline, never a `useEffect` sync — see the same section in [`ttl-mtu.md`](./ttl-mtu.md) for why. `resolveMac()` is the single path for both the dirty check and the payload, so Router mode always sends an empty MAC.
 

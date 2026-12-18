@@ -65,7 +65,7 @@ Copied from the spec, the Phase 1 gates, and the project's standing rules. **Eve
 ### Safety — two live devices
 
 - **RM520N-GL** over SSH: `.env` triad (`MODEM_IP`, `MODEM_SSH_USER`, `MODEM_SSH_PASSWORD`), POSH-SSH. **Never print a credential value — reference variable names only.**
-- **RG501Q-EU** over `adb -s b7e3d6f1 shell`, uid=0 root, no `www-data` speed bump. It carries a previous owner's **failed v0.1.12 install** (died at `install_rm520n.sh:803-806` on `opkg update`). Only the Rust ping daemon works; the poller runs and *does* drive `/dev/smd11` but emits nothing without `jq`; lighttpd is not running. **That is evidence, not a bug to fix in passing.**
+- **RG501Q-EU** over `adb -s <rg501q-unit> shell`, uid=0 root, no `www-data` speed bump. It carries a previous owner's **failed v0.1.12 install** (died at `install_rm520n.sh:803-806` on `opkg update`). Only the Rust ping daemon works; the poller runs and *does* drive `/dev/smd11` but emits nothing without `jq`; lighttpd is not running. **That is evidence, not a bug to fix in passing.**
 - **Both devices are READ-ONLY** unless the tracker records that the user approved a specific write.
 - **`/dev/smd11` on the RG501Q has a second, non-cooperating holder:** `simpleadmin-go` (pid 759) keeps two persistent fds on it and does not participate in QManager's `flock`. Any AT command issued there risks corrupting *its* in-flight response. Do not issue AT commands on that device without explicit approval recorded in the tracker.
 - **Validate CGI as `www-data`, never as root.** Root-shell `_SKIP_AUTH=1` testing has masked real permission bugs.
@@ -376,7 +376,7 @@ The user authorized wiping the RG501Q's failed v0.1.12 install (approval recorde
 
 If the device still carries the old install, one read-only confirmation is worth taking:
 ```bash
-adb -s b7e3d6f1 shell 'ls -la /etc/qmanager/'
+adb -s <rg501q-unit> shell 'ls -la /etc/qmanager/'
 ```
 
 - [ ] **Step 4: Record what was done to the RG501Q, if anything**

@@ -1,10 +1,10 @@
+// Latency Monitor: this family's geometry and tone contract, imported by the
+// loaded views AND their skeletons. Restated here, never imported across families.
+
 import type { BadgeVariant } from "@/components/ui/badge";
 import type { ConnectivityState } from "@/types/modem-status";
 
 import type { Tone } from "./derive";
-
-// Latency Monitor: this family's geometry and tone contract, imported by the
-// loaded views AND their skeletons. Restated here, never imported across families.
 
 // -----------------------------------------------------------------------------
 // Page shell
@@ -153,8 +153,8 @@ export const STRIP = {
 
 /** Receipt rows as pills on surface-container, restated from Cellular Information. */
 export const ROWS = {
-  ROOT: "mt-auto flex flex-col gap-[0.3125rem]",
-  ROW: "flex h-[2.625rem] items-center justify-between gap-4 rounded-pill bg-surface-container px-4 text-[0.8125rem] leading-5 font-semibold",
+  ROOT: "mt-auto flex flex-col gap-1",
+  ROW: "flex min-h-10 items-center justify-between gap-4 rounded-pill bg-surface-container px-4 py-2 text-[0.8125rem] leading-5 font-semibold",
   KEY: "text-on-surface-variant truncate",
   VALUE: "flex min-w-0 items-center gap-2 tabular-nums",
   QUIET: "text-on-surface-variant font-normal",

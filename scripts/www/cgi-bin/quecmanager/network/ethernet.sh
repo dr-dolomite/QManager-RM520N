@@ -98,7 +98,7 @@ if [ "$REQUEST_METHOD" = "GET" ]; then
     #
     # sysfs, not ethtool: the directory either exists or it does not, it costs
     # no fork, and it is readable by www-data. Measured present on both
-    # reference devices (RM520N-GL 61368cd2, RG501Q-EU b7e3d6f1), so the false
+    # reference devices (RM520N-GL <rm520n-unit>, RG501Q-EU <rg501q-unit>), so the false
     # branch is unreachable there — stated rather than implied.
     #
     # Emitted below with --argjson, NOT --arg: a quoted "false" is a non-empty

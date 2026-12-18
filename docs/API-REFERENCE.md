@@ -74,6 +74,7 @@ Check if first-time setup is required and rate limit status.
 ```json
 {
   "setup_required": true,
+  "setup_code_required": true,
   "rate_limited": false,
   "retry_after": 0
 }
@@ -90,8 +91,9 @@ Login or first-time password setup.
 
 **Setup Request (first-time):**
 ```json
-{ "password": "new_password", "confirm": "new_password" }
+{ "password": "new_password", "confirm": "new_password", "setup_code": "ABCD-EFGH-JKMN" }
 ```
+The one-time `setup_code` comes from `qmanager_setup_code` (the installer prints it with a `/setup/#code=…` link). Without it the unit answers `setup_code_required`, `setup_code_invalid` (counts toward the login lockout) or `setup_code_missing` (no code on the unit). See [reference/auth-rate-limiting.md](reference/auth-rate-limiting.md#first-login-setup-code).
 
 **Success Response:**
 ```json

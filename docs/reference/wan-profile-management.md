@@ -586,7 +586,7 @@ Fielded devices are moved across by `migrate_apn_sidecars()` in
   exist, the stale original is deleted so no later reader can pick it up.
 - The temp file is created in the **destination** directory, so the `mv` is a
   same-directory `rename(2)`. (`/usrdata` and `/etc` are one UBIFS volume,
-  `ubi2_0`, measured 2026-11-03 on 61368cd2; same-directory keeps that true
+  `ubi2_0`, measured 2026-11-03 on `<rm520n-unit>`; same-directory keeps that true
   if they are ever split.)
 - Mode and owner are set on the temp file *before* the rename, because BusyBox
   `mktemp` creates `0600 root:root` and `mv` carries both across. Both are
@@ -726,7 +726,7 @@ Both sidecar writers — `write_setting_json` (`apn_setting.json`) and `write_na
 
 `success` stays `true` in all three because the modem change had already landed; failing the request would tell the UI the APN did not change when it did. `persisted: false` tells the UI the **next GET may disagree** with what is on the modem. The APN card shows it as a warning toast (`core_settings.apn.toast.saved_not_persisted` / `deactivated_not_persisted`); the hook reads it as `data.persisted !== false`, so an endpoint that omits the field counts as persisted.
 
-> ℹ️ NOTE: **the root cause behind this fix.** The 2026-11-01 log line "Reverted cid … but failed to persist active=0" was `ENOSPC` during an unrelated full-disk incident, not a defect in the deactivate path: the same code answered `{"success":true,"active":0}` when run as `www-data` with space available. The real defects it exposed were the orphaned temp file and the silent `success: true`. Proven on the live RM520N-GL `61368cd2` after the fix: a save (`SMARTLTE`, cid 1) and a deactivate both returned 200, left `apn_setting.json` `www-data` `0644` with no `*.tmp.*` file, and logged no "failed to persist" line.
+> ℹ️ NOTE: **the root cause behind this fix.** The 2026-11-01 log line "Reverted cid … but failed to persist active=0" was `ENOSPC` during an unrelated full-disk incident, not a defect in the deactivate path: the same code answered `{"success":true,"active":0}` when run as `www-data` with space available. The real defects it exposed were the orphaned temp file and the silent `success: true`. Proven on the live RM520N-GL `<rm520n-unit>` after the fix: a save (`SMARTLTE`, cid 1) and a deactivate both returned 200, left `apn_setting.json` `www-data` `0644` with no `*.tmp.*` file, and logged no "failed to persist" line.
 
 ## Suggested APNs
 
@@ -746,7 +746,7 @@ The APN field suggests the internet APNs known for the SIM's home network, the w
 **The file.** Generated from LineageOS `android_vendor_apn` (Apache-2.0) at a pinned commit (`PINNED_SHA` in the generator; `_source.commit` in the output, `35d822d7` at `afc517fe`). It keeps only entries a data connection can use with the APN string alone: `type` includes `default` (or `*`), no `proxy`, no `user` / `password` (the APN save sends no credentials), not hidden or carrier-disabled, and an APN that passes the card's own validation pattern. Output at `afc517fe`: 809 PLMNs, 51,396 bytes. Keys are sorted, so the same commit produces byte-identical output.
 
 ```json
-{ "_source": { "repo": "https://github.com/LineageOS/android_vendor_apn", "commit": "35d822d750556e09dafaa2950ea87e912b49eab1", "license": "Apache-2.0" },
+{ "_source": { "repo": "https://github.com/LineageOS/android_vendor_apn", "commit": "<PINNED_SHA, 40 hex>", "license": "Apache-2.0" },
   "plmns": { "<mcc><mnc>": [["<label>", "<apn>", "ipv4v6"], ["<label>", "<apn>"]] } }
 ```
 

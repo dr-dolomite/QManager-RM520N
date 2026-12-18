@@ -34,7 +34,7 @@ which the routing table does not want.
 | Save flow | `components/ui/save-button.tsx` — `SaveButton` + `useSaveFlash` |
 | Form re-seed idiom | Render-phase sync (`if (data !== prevData) { … }`) — reference: `components/cellular/sms/forwarding/sms-forwarding-card.tsx:186-195`. **Never** a data-derived `key`, never a `useEffect` |
 | Save-check overshoot | `SAVE_CHECK_OVERSHOOT` (1.03), `SAVE_CHECK_KEYFRAMES` (`[0.4, 1.03, 1]`), `transitionSaveCheck` in `lib/motion.ts` |
-| Design canon | `DESIGN.md` > Motion > "Live value tick" and "Status chip swap"; > Named Rules > The No-Overshoot Rule; > Components > Buttons |
+| Design canon | `../../../../docs/product/DESIGN.md` > Motion > "Live value tick" and "Status chip swap"; > Named Rules > The No-Overshoot Rule; > Components > Buttons |
 
 ---
 
@@ -127,7 +127,7 @@ components rendered, so the group always sees the true set of values that moved 
 
 #### 4. The step is `TICK_STAGGER_STEP` (100ms), which is neither entrance step
 
-This shipped first at the 40ms row step, reasoning that `DESIGN.md` gives the denser step to "rows
+This shipped first at the 40ms row step, reasoning that `../../../../docs/product/DESIGN.md` gives the denser step to "rows
 inside one card's border" and that these figures are exactly that. The premise was right and the
 conclusion was wrong, because the two entrance steps are tuned against a failure this cascade does not
 have:
@@ -366,7 +366,7 @@ magic number, no clipping, and nothing to retune when a translator lengthens a s
 
 ### The check: a keyframe list, because a spring has no ceiling
 
-`DESIGN.md`'s No-Overshoot Rule and `lib/motion.ts:14` both named this button as the *one* sanctioned
+`../../../../docs/product/DESIGN.md`'s No-Overshoot Rule and `lib/motion.ts:14` both named this button as the *one* sanctioned
 overshoot, at 1.03. The code underneath was running `{ type: "spring", stiffness: 400, damping: 22 }`
 on `scale: 0.85 → 1` — an underdamped spring, whose peak is an emergent property of two dials and is
 bounded by nothing. The rule was being violated by the exact component it cited.
@@ -391,13 +391,13 @@ change across states, so a state change never re-announces the control.
   `toast.success(...)` when this was written (67 `markSaved` sites at `0fbd9ee5`, not re-audited), and
   sonner already renders into a live region. An `aria-live` on the button would double-announce every
   save product-wide. **The toast is the announcement channel; the button is the visual confirmation.**
-- **The toast is the only confirmation message** (The Toast-Confirms Rule, `DESIGN.md` > Confirmation
+- **The toast is the only confirmation message** (The Toast-Confirms Rule, `../../../../docs/product/DESIGN.md` > Confirmation
   Toasts). The button's own Saving.../Saved! flash is the control's state, not a message, and stays; a
   second Saved / Applied chip that fades beside it is retired. See
   [toast-confirmation.md](toast-confirmation.md).
 - **On a card, the button sits last on the right edge of the `CardFoot` row** (The Card-Foot Apply Rule,
   `components/ui/card-foot.tsx`), with status on the left. Existing page-level and inline placements are
-  tracked in `DESIGN.md` > Migration Deltas.
+  tracked in `../../../../docs/product/DESIGN.md` > Migration Deltas.
 - **No hard `disable` during the flow, deliberately.** A `disabled` element drops focus to `<body>` in
   both Chrome and Firefox, so a keyboard user who pressed Enter on Save lost their place for the ~1.8s
   of the flash — which is what the incumbent did. Instead: the caller's own `disabled` passes through
@@ -406,7 +406,7 @@ change across states, so a state change never re-announces the control.
   activation, **including native form submission** — 11 of the 18 call sites are `type="submit"` inside
   a `<form>` with no `onClick` of their own, so returning early from a handler they do not use would
   have stopped nothing.
-- **The spinner is `motion-safe:animate-spin`**, the one loading-loop spelling `DESIGN.md` > Motion
+- **The spinner is `motion-safe:animate-spin`**, the one loading-loop spelling `../../../../docs/product/DESIGN.md` > Motion
   allows. It stays at Tailwind's 1s spin: the guide's "ambient 2s" token is for genuine loops like the
   service ring, and `lib/motion.ts` forbids JS-driven continuous animation.
 - **`useSaveFlash`'s `setTimeout` is now cleaned up** — on unmount *and* on re-trigger. Several callers
@@ -602,5 +602,5 @@ All silent failures. Each one compiles, renders, and is wrong.
   flash here is the control's state, the toast is the message
 - [i18n.md](i18n.md) — the parity gate that graded the save button's 16 hardcoded English labels, and a
   98-key English-only regression, as silence
-- `DESIGN.md` > Motion > "Live value tick" and "Status chip swap"; > Motion > "Row cascade" for the two
+- `../../../../docs/product/DESIGN.md` > Motion > "Live value tick" and "Status chip swap"; > Motion > "Row cascade" for the two
   entrance steps this one is deliberately *not*

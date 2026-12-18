@@ -1,3 +1,5 @@
+// Alert dialog primitive (Radix): a modal that asks for a decision.
+
 "use client"
 
 import * as React from "react"
@@ -36,9 +38,7 @@ function AlertDialogOverlay({
     <AlertDialogPrimitive.Overlay
       data-slot="alert-dialog-overlay"
       className={cn(
-        // Same clock as the content below, in both directions — see the note
-        // there. Without an explicit duration the scrim exits on tw-animate's
-        // off-scale 150ms default and vanishes long before the page is live.
+        // Same clock as the content, both directions (see dialog.tsx).
         "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=open]:duration-[var(--duration-emphasized)] data-[state=open]:ease-emphasized data-[state=closed]:duration-[var(--duration-quick)] data-[state=closed]:ease-standard fixed inset-0 z-50 bg-black/50",
         className
       )}
@@ -61,15 +61,9 @@ function AlertDialogContent({
         data-slot="alert-dialog-content"
         data-size={size}
         className={cn(
-          // The exit duration is an INPUT-LATENCY BUDGET, not a taste call, and
-          // that is why it is state-qualified rather than shared with the
-          // entrance. Radix sets `pointer-events: none` on <body> for as long as
-          // a modal layer is mounted, and `<Presence>` holds this node mounted
-          // until `animationend` fires on it — so the whole page stays
-          // click-dead for exactly this duration after the user closes. At the
-          // unqualified `emphasized` this once carried, that was 800ms of dead
-          // clicks behind an already-invisible dialog. Keep exits on `quick`.
-          "card-sheen bg-surface data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=open]:duration-[var(--duration-emphasized)] data-[state=open]:ease-emphasized data-[state=closed]:duration-[var(--duration-quick)] data-[state=closed]:ease-standard group/alert-dialog-content fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg p-6 shadow-lg data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-lg",
+          // The exit duration is an input-latency budget: the page is click-dead until the exit
+          // ends (see dialog.tsx). Keep exits on `quick`.
+          "card-sheen bg-surface data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=open]:duration-[var(--duration-emphasized)] data-[state=open]:ease-emphasized data-[state=closed]:duration-[var(--duration-quick)] data-[state=closed]:ease-standard group/alert-dialog-content fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-card p-6 shadow-lg data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-lg",
           className
         )}
         {...props}
@@ -147,7 +141,7 @@ function AlertDialogMedia({
     <div
       data-slot="alert-dialog-media"
       className={cn(
-        "bg-muted mb-2 inline-flex size-16 items-center justify-center rounded-md sm:group-data-[size=default]/alert-dialog-content:row-span-2 *:[svg:not([class*='size-'])]:size-8",
+        "bg-muted mb-2 inline-flex size-16 items-center justify-center rounded-inline sm:group-data-[size=default]/alert-dialog-content:row-span-2 *:[svg:not([class*='size-'])]:size-8",
         className
       )}
       {...props}

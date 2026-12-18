@@ -2,7 +2,7 @@
 
 > **Applies to:** RM520N-GL (SDX65) and RG501Q-EU · frontend-only, device-independent · verified 2026-10-11 against `b2b0a0d6` / `fb396127`
 
-The Animations preference (sidebar account menu → **Animations**: System / Full / Reduced) decides whether QManager moves. It exists because the OS `prefers-reduced-motion` query is the wrong single source: a user can want Full on a machine that asks for less motion, or Reduced on one that asks for nothing. The choice is one attribute on `<html>`, and every reader goes through one resolver that puts the in-app choice ahead of the OS query in both directions. The rules (movement goes, opacity stays; loading loops stop; the tables) live in `DESIGN.md` > Motion. This doc holds the contract and the traps.
+The Animations preference (sidebar account menu → **Animations**: System / Full / Reduced) decides whether QManager moves. It exists because the OS `prefers-reduced-motion` query is the wrong single source: a user can want Full on a machine that asks for less motion, or Reduced on one that asks for nothing. The choice is one attribute on `<html>`, and every reader goes through one resolver that puts the in-app choice ahead of the OS query in both directions. The rules (movement goes, opacity stays; loading loops stop; the tables) live in `../../../../docs/product/DESIGN.md` > Motion. This doc holds the contract and the traps.
 
 ## Quick Reference
 
@@ -45,6 +45,6 @@ A surface that moves must reach the preference through one of these. Anything el
 
 ## Related
 
-- `DESIGN.md` > Motion — the scale, the curves and the named rules.
+- `../../../../docs/product/DESIGN.md` > Motion — the scale, the curves and the named rules.
 - [dashboard-chart-cards.md](dashboard-chart-cards.md) — the two chart clocks and why `MotionConfig` cannot reach recharts.
 - [dashboard-state-motion.md](dashboard-state-motion.md) — the value tick and `SaveButton`.

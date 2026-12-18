@@ -1,7 +1,7 @@
 # AT Command Transport (RM520N-GL)
 
-> **Applies to:** RM520N-GL (SDX65) · qcmd cut-over (T4.1) verified 2026-10-28 on `61368cd2`
-> **RG501Q-EU (SDX55):** same broker and same `qcmd` since T8.1 (`qmanager_atd` 0.7.1) · verified 2026-10-29 on `b7e3d6f1` (broker under systemd 239, socket and in-process paths, error contract, lock wait) · see [`platform-matrix.md`](./platform-matrix.md#at-transport)
+> **Applies to:** RM520N-GL (SDX65) · qcmd cut-over (T4.1) verified 2026-10-28 on `<rm520n-unit>`
+> **RG501Q-EU (SDX55):** same broker and same `qcmd` since T8.1 (`qmanager_atd` 0.7.1) · verified 2026-10-29 on `<rg501q-unit>` (broker under systemd 239, socket and in-process paths, error contract, lock wait) · see [`platform-matrix.md`](./platform-matrix.md#at-transport)
 
 > Every AT command QManager sends goes through `qcmd`, which on every model is a symlink to the Rust `qmanager_atd` binary. On the RM520N-GL and the RG501Q-EU it is a client of the `qmanager_atd` broker, with an in-process fallback when the broker is down; on an unknown model no broker runs, so it always runs the exchange in-process on `/dev/smd11`. Both paths serialise on one `flock` and keep the same error contract, which is what every caller in the tree is written against. SMS no longer uses this path (see SMS operations).
 
@@ -56,7 +56,7 @@ All AT access is serialised by an exclusive `flock` (a POSIX advisory file lock;
 
 ### The AT lock and who may hold it
 
-The lock moved out of `/tmp` in T4.3. In `/tmp` it was world-writable (0666), so any local user could hold it and stall every AT caller, or plant the file before `qmanager_setup` ran. The layout, the fail-closed path and the OTA crossing were verified on the RM520N-GL (`61368cd2`) on 2026-10-31; the code is shared, but the RG501Q-EU has not been measured.
+The lock moved out of `/tmp` in T4.3. In `/tmp` it was world-writable (0666), so any local user could hold it and stall every AT caller, or plant the file before `qmanager_setup` ran. The layout, the fail-closed path and the OTA crossing were verified on the RM520N-GL (`<rm520n-unit>`) on 2026-10-31; the code is shared, but the RG501Q-EU has not been measured.
 
 | Path | Owner | Mode | Created by |
 | ---- | ----- | ---- | ---------- |
@@ -106,7 +106,7 @@ A reboot clears the marker, because `/run` is tmpfs.
 
 #### The long-command flag trust rule
 
-The flag is `/run/qmanager_at/long_running` (`LONG_FLAG` in `native/qmanager_atd/src/at/exec.rs`, `qmanager_atd` 0.7.3). It sits in the root-only AT lock dir, so only root can create it. In practice the broker is the only writer: it raises the flag after it takes the lock for a long command and removes it when the exchange ends (log lines `Long command started: <cmd>` / `Long command completed: <cmd>`). Measured on the RM520N-GL (`61368cd2`, 2026-10-31) during a UI cell scan: `0:0`, mode 0644, one link, nothing in `/tmp`.
+The flag is `/run/qmanager_at/long_running` (`LONG_FLAG` in `native/qmanager_atd/src/at/exec.rs`, `qmanager_atd` 0.7.3). It sits in the root-only AT lock dir, so only root can create it. In practice the broker is the only writer: it raises the flag after it takes the lock for a long command and removes it when the exchange ends (log lines `Long command started: <cmd>` / `Long command completed: <cmd>`). Measured on the RM520N-GL (`<rm520n-unit>`, 2026-10-31) during a UI cell scan: `0:0`, mode 0644, one link, nothing in `/tmp`.
 
 | Check | Where | Counts the flag only if |
 | ----- | ----- | ----------------------- |
@@ -157,6 +157,8 @@ The broker unit `qmanager-atd.service` is boot-linked on the RM520N-GL and the R
 
 > ℹ️ NOTE: A stopped broker does not stop AT traffic: every call falls back in-process. That is why `qmanager_health_check` reports `svc.atd` as **fail** when the unit is `failed` or `inactive` on the RM520N-GL or the RG501Q-EU: nothing else would show it. Other states warn; other models skip.
 
+**Building `native/qmanager_atd`.** The crate has no default build target, so `cargo build` makes a host binary. Pass `--target armv7-unknown-linux-musleabihf` for the device; the target is also set in `rust-toolchain.toml`.
+
 ### Shell callers that take the lock themselves
 
 - **flock pattern**: open `/run/qmanager_at/at.lock` with a read-only file descriptor (`9<`), or call `flock -x -n /run/qmanager_at/at.lock <cmd>` as `qmanager_health_check` does. The caller must be root or in `dialout`; never create the file from a shell caller. A shell locker takes only the new lock, so it does not see the bridge.
@@ -177,6 +179,8 @@ Callers in this tree know exactly two codes, so the Rust `qcmd` folds the broker
 
 The reply itself is judged on the whole buffer, exactly as the shell did: it contains `ERROR` (which covers `+CME ERROR:` and `+CMS ERROR:`) → `command_failed`; it is empty → `command_failed`; otherwise (an `OK`, or any other non-empty text) it is passed through with exit 0. The broker itself passes a modem `ERROR` back as a reply; the RM520N mapping lives in the client.
 
+A reply with no `ERROR` and no `OK` is also passed through at exit 0. A write caller must check for `OK` or read the value back itself, because exit status alone does not prove the modem applied a write.
+
 Differences from the retired shell `qcmd`, all deliberate:
 
 - **Long-flag gate.** While a trusted `/run/qmanager_at/long_running` exists, a short command answers `modem_busy` at once instead of waiting 5 s for the lock.
@@ -184,12 +188,13 @@ Differences from the retired shell `qcmd`, all deliberate:
 - **Non-AT input is refused.** The shell sent it to `atcli_smd11`, which never returned and held the AT lock until killed (reproduced 2026-10-28 with `qcmd hello`).
 - **A wait cap exists.** `qcmd -t MS` or `QCMD_WAIT_MS=MS` (50–60000) caps how long the **caller** waits for a short command. It does not shorten the exchange: the broker still holds the port and the lock until the command's own deadline (20 s short, 60 s slow). The poller sets `QCMD_WAIT_MS=5000` on its `AT+QMAP` reads; nothing else uses it.
 - **A quiet mode exists** (crate 0.7.6). `qcmd -q` or `QCMD_QUIET=<anything but empty or 0>` logs the client's `Command returned ERROR` and `Empty response for` lines at DEBUG instead of ERROR. Nothing else changes: exit code, stdout and stderr are the same as without it (`-j` included), and transport faults keep their level. The flag is client-only and never crosses the socket. The poller uses the env form on its three `radio_attached`-gated reads (per-antenna, NR and LTE TA + MIMO), which still fail on a flapping link; use the env form in scripts, since an older binary would take `-q` as the command.
+- **`AT+CGLA` length fields count hex characters, not bytes** (RM520N-GL eUICC path).
 - **`COPS=2` and `COPS=0` are long commands.** They get the 10 s lock budget and set the long flag, so short commands answer `modem_busy` while an attach cycle runs.
 - **Only a root client creates the lock** when `qmanager_setup` has not yet; the shell created it 0666 for anyone (T4.3).
 
 Parity was measured on the RM520N-GL on 2026-10-28: 14 cases byte-identical in exit code, stdout and stderr between the shell and Rust `qcmd`, as root and as `www-data`, with the broker down and up. A held lock gave the same `modem_busy` after the same 5 s wait; `AT+QSCAN` had the same shape; the `AT+COPS=2` / `AT+COPS=0` attach cycle returned exit 0 with echo and `OK`.
 
-On the RG501Q-EU (`b7e3d6f1`, 2026-10-29) the in-process Rust `qcmd` gave byte-identical stdout to the shell `qcmd` for `ATI`, `AT+CSQ`, `AT+CPIN?`, `AT+COPS?`, `AT+CGCONTRDP`, `AT+QCAINFO` and `AT+CVERSION;+CGMM;+CGSN`; `AT+QENG="servingcell"` differed only in live RSRQ/RSSI. An unknown command gave exit 1, empty stdout and `ERROR: command_failed` on both. With the lock held 4 s by `flock -x /tmp/qmanager_at.lock` (its path before T4.3), both waited and returned exit 0. With the broker running, `qcmd` through its socket answered as root and as `www-data`.
+On the RG501Q-EU (`<rg501q-unit>`, 2026-10-29) the in-process Rust `qcmd` gave byte-identical stdout to the shell `qcmd` for `ATI`, `AT+CSQ`, `AT+CPIN?`, `AT+COPS?`, `AT+CGCONTRDP`, `AT+QCAINFO` and `AT+CVERSION;+CGMM;+CGSN`; `AT+QENG="servingcell"` differed only in live RSRQ/RSSI. An unknown command gave exit 1, empty stdout and `ERROR: command_failed` on both. With the lock held 4 s by `flock -x /tmp/qmanager_at.lock` (its path before T4.3), both waited and returned exit 0. With the broker running, `qcmd` through its socket answered as root and as `www-data`.
 
 ---
 
@@ -290,7 +295,7 @@ It is **`grep -qx`, line-exact, never a `*OK*` glob.** A `qcmd` response echoes 
 
 Both are fragile in the same way: delete the emptiness half and the failure detection goes with it, silently, with no gate able to see it. `qmanager_band_failover` is the weaker of the two, because all three of its sites are **writes** (`AT+QNWPREFCFG="lte_band"` and friends) and none of them assert the modem's `OK`, so a `qcmd` third-arm pass-through still logs "LTE bands reset OK".
 
-**Parsers must anchor on the reply prefix.** Line 1 of a successful `qcmd` stdout is the echoed command, so a pattern keyed on a name the command also contains (`/IPPT_NAT/`, `"lte_time_advance"`) reads the echo. Match `+PREFIX:` at column 0 (`index($0,"+QMAP:")==1`), or go through `qcmd_exec` / `run_at`, which drop the echo. A census on 2026-10-12 (RM520N-GL, raw-vs-stripped differential over every raw `qcmd` parse in the poller, CGIs, libs and daemons) found no other live case after `ae2fb928`. Run ledger: `.orchestra/runs/2026-10-12-qcmd-echo-parser-census.md`.
+**Parsers must anchor on the reply prefix.** Line 1 of a successful `qcmd` stdout is the echoed command, so a pattern keyed on a name the command also contains (`/IPPT_NAT/`, `"lte_time_advance"`) reads the echo. Match `+PREFIX:` at column 0 (`index($0,"+QMAP:")==1`), or go through `qcmd_exec` / `run_at`, which drop the echo. A census on 2026-10-12 (RM520N-GL, raw-vs-stripped differential over every raw `qcmd` parse in the poller, CGIs, libs and daemons) found no other live case after `ae2fb928`. Run ledger: run record `2026-10-12-qcmd-echo-parser-census` (archived at tag `archive/agent-workflow-2026-12`).
 
 **Already correct.** `cgi_at.sh` (`run_at()`), `qmanager_poller` (`qcmd_exec()`), `scenario_mgr.sh`, `bands/lock.sh`, `bands/current.sh`, `frequency/lock.sh`, `tower/lock.sh` and `tower/settings.sh` all test `[ $rc -ne 0 ] || [ -z "$result" ]` before the `case`. Their `*ERROR*` arms are unreachable belt-and-braces, not bugs — **prefer `run_at()` from `cgi_at.sh` in new CGI code** rather than open-coding the check.
 

@@ -73,7 +73,7 @@ export function ChannelPanelHead({
 }
 
 // -----------------------------------------------------------------------------
-// ChannelField — label, 42px box, then either a hint or an inline error.
+// ChannelField — label, 40px box, then either a hint or an inline error.
 // -----------------------------------------------------------------------------
 export interface ChannelFieldProps {
   id: string;

@@ -214,7 +214,9 @@
 
   /* Shape scale (DESIGN.md > Shapes). Radius carries size hierarchy. */
   --radius-inline: 0.5rem; /*  8px: small inline affordances, code, skeletons */
-  --radius-field: 0.625rem; /* 10px: inputs, selects, small popovers */
+  /* 12px since the Rule of 4 retune: the same value as tile, kept as its own role so a
+     field-radius popover at p-1 pairs with rounded-inline items (12 - 4 = 8, Concentric-Corner Rule). */
+  --radius-field: 0.75rem; /* 12px: inputs, selects, small popovers, banners */
   --radius-tile: 0.75rem; /*   12px: inner tiles, carrier tiles, alignment slots */
   --radius-card: 1rem; /*      16px: standard cards, dialogs */
   --radius-hero: 1.25rem; /*   20px: hero surfaces, aggregation strip */

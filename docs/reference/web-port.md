@@ -49,7 +49,7 @@ Onboarding saves on step 6 but moves only from Done (`StepDone movedOrigin: Pend
 - **Install / OTA**: `install_rm520n.sh` copies the conf, then runs `qmanager_web_port render` fail-soft, so a saved port survives an upgrade. `print_summary` prints `ip:port` when HTTPS ≠ 443. The GUI installer reads the port back (`InstallOutcome.https_port`) for its final link.
 - **Uninstall** removes `web_port`, `.web_port.*`, `lighttpd.conf.new`, `/run/qmanager_web_port`, `/tmp/.qmanager_web_port_result.*`.
 - **Health check**: "lighttpd listening on web ports" uses the lib's pair.
-- **modem bridge**: `modem_cgi` reads the HTTPS port from the device; an already-running bridge keeps 443 until restarted.
+- **`qm-device`**: `cgi` reads the HTTPS port from the device on every call, so a port change needs no server restart.
 
 ## Recovery over SSH
 

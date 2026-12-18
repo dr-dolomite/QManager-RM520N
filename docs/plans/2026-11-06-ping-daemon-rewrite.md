@@ -1,6 +1,6 @@
 # Plan: port the rewritten `qmanager_ping` to RM520N
 
-Status: **done** — option A, device-verified on RM520N-GL `61368cd2` and merged to `development` 2026-11-07 (`eaf4e036`); figures in `docs/reference/connection-quality.md` > Measured on hardware. Large change: the daemon feeds the watchdog, alerts, poller and dashboard.
+Status: **done** — option A, device-verified on RM520N-GL `<rm520n-unit>` and merged to `development` 2026-11-07 (`eaf4e036`); figures in `docs/reference/connection-quality.md` > Measured on hardware. Large change: the daemon feeds the watchdog, alerts, poller and dashboard.
 
 Source: RM551E `development-home` merge `bd8f42d0` (`scripts/usr/bin/qmanager_ping`, `docs/plans/ping-daemon-rewrite.md`).
 

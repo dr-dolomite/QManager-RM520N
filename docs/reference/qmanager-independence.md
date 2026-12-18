@@ -1,7 +1,7 @@
 # QManager Independence (RM520N-GL)
 
 > **Applies to:** RM520N-GL (SDX65) · verified 2026-08
-> **RG501Q-EU (SDX55):** mostly unverified — see [`platform-matrix.md`](./platform-matrix.md). Verified 2026-10-29 on `b7e3d6f1`: the OTA install path (`--force --skip-packages --no-reboot`) with the broker unit, 55 read-only CGIs through lighttpd as `www-data`, and a full health-check run
+> **RG501Q-EU (SDX55):** mostly unverified — see [`platform-matrix.md`](./platform-matrix.md). Verified 2026-10-29 on `<rg501q-unit>`: the OTA install path (`--force --skip-packages --no-reboot`) with the broker unit, 55 read-only CGIs through lighttpd as `www-data`, and a full health-check run
 
 > QManager installs standalone with no SimpleAdmin/RGMII-toolkit dependency — it owns its directory, bootstraps Entware, configures lighttpd, and manages all services itself.
 
@@ -65,6 +65,8 @@ devices and fixed in `install_rm520n.sh` / `qmanager_setup`):
 > group/world write buys nothing and only widens the blast radius. It was
 > found at `0777` on fielded devices, created by a bare `mkdir -p` that honoured
 > the ambient umask and then no-op'd on every subsequent OTA.
+
+Nothing under `/etc/qmanager` may be left owned by root, since the CGI runs as `www-data` and could no longer write it.
 
 `/var/spool/cron/crontabs` is covered by the same rule and for the same reason,
 even though **nothing on this device consumes it** — see
@@ -307,7 +309,7 @@ loop whose non-zero exit is unguarded, so under `set -e` a `basename` failure
 would abort the installer mid-loop instead of warning and returning 0 like every
 other path there.
 
-Verified by a real migration run on the live RM520N-GL (serial `61368cd2`): five
+Verified by a real migration run on the live RM520N-GL (serial `<rm520n-unit>`): five
 genuine snapshots at `/etc/qmanager/backups` (`700 www-data:www-data`) arrived at
 `/etc/qmanager-backups` (`700 root:root`) with identical md5 per file and mtimes
 preserved, the old directory was removed, and `/etc/qmanager` itself was
@@ -783,7 +785,7 @@ The deferral stays even though the restart can no longer kill the worker: a rest
 
 The config test runs at the end of `start_services()`, not at the deferral point, so a bad conf fails the install with the QManager daemons already running again instead of leaving them all stopped. `qmanager_update` reboots only after a successful install, so it never reboots into a conf that failed the test.
 
-Measured on the RM520N-GL (`61368cd2`, 2026-10-31, UI OTA with sms-forward and watchcat running): lighttpd stayed `active (running)` for the whole install, the page reached `rebooting`, `reboot_ack` arrived and the reboot followed at once; after boot no qmanager unit was `failed` and every unit had `NRestarts=0`.
+Measured on the RM520N-GL (`<rm520n-unit>`, 2026-10-31, UI OTA with sms-forward and watchcat running): lighttpd stayed `active (running)` for the whole install, the page reached `rebooting`, `reboot_ack` arrived and the reboot followed at once; after boot no qmanager unit was `failed` and every unit had `NRestarts=0`.
 
 > ⚠️ WARNING: A **rollback or downgrade** (the CGI `rollback` action, or picking an older release in the version list) runs the target release's own installer, and inherits its bugs. Running the current installer on the old payload is not an option: `build.sh` bakes `VERSION` into the installer and its file lists and cleanup assume the current tree. Since the worker detaches, an old installer's unconditional `systemctl restart lighttpd` is a ~1 s restart instead of a hang; the page may reach `/reboot/` early and the reboot then waits out the 20 s ack timeout.
 
@@ -1019,7 +1021,7 @@ both. Per-device behaviour, the two misdiagnoses it caused, and the applet censu
 **F7 is fixed** (`80cf0639`): `t_perm_tmp_writable` no longer shells out to
 `su`, which hung forever when the check already ran as `www-data`. It now
 measures the write with `sudo -n -u www-data touch`. A full run finished on the
-RG501Q-EU on 2026-10-29 (`b7e3d6f1`): 38 pass, `svc.atd` pass; `net.ping`
+RG501Q-EU on 2026-10-29 (`<rg501q-unit>`): 38 pass, `svc.atd` pass; `net.ping`
 failed only because that device has no working internet.
 
 > ⚠️ WARNING: `svc.poller` reads `inactive` (warn) on every run that found the

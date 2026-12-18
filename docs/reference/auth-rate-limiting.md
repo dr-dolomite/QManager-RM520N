@@ -217,6 +217,29 @@ The counter is the same one the login form reads, so failed change attempts also
 
 `is_setup_required` returns true only when `/etc/qmanager/auth.json` **does not exist**. An empty or truncated file is treated as locked, not as a fresh install; recover it with `qmanager_reset_password`. This is deliberate (commit `d6f99251`): setup also sets the root SSH password, so treating an empty file as "no password yet" reopened unauthenticated root access. Do not widen the trigger. The `/setup` side of the gate is in [onboarding.md](onboarding.md#the-setup-gate).
 
+### First-login setup code
+
+Setup is not open to whoever reaches the web port first. Until `auth.json` exists, `auth/login.sh` accepts a setup request only with the one-time code in `/etc/qmanager/setup_code` (ledger C1.19). Without it, the first browser on the LAN would set both the QManager and the root SSH password, and then reach the ttyd console.
+
+| Item | Value |
+|------|-------|
+| Code | 12 characters of Crockford base32 (no I, L, O, U), shown `XXXX-XXXX-XXXX`, from `/dev/urandom` |
+| File | `/etc/qmanager/setup_code`, mode 0600, owner `www-data` (the CGI reads and deletes it). Never logged |
+| Helper | `/usr/bin/qmanager_setup_code` (root): no argument shows the code and link, creating a code if none exists; `--new` rotates; `--quiet` creates without printing (installer). Exits 1 once the unit is claimed |
+| Link | `https://<gateway>[:port]/setup/#code=XXXXXXXXXXXX`. The fragment is never sent to the server; `app/setup/page.tsx` reads it, then clears it from the address bar |
+| Where it is printed | `install_rm520n.sh` `print_summary` (fresh install, only while `auth.json` is missing), and `qmanager_reset_password` (after it deletes `auth.json`) |
+| Check | `qm_setup_code_check` in `cgi_auth.sh`: upper-cases, strips dashes and spaces, then `qm_timing_safe_compare`. Returns 0 match, 1 wrong or empty, 2 no code on the unit |
+| Errors | `setup_code_required`, `setup_code_invalid` (both count as a failed attempt in the shared ladder), `setup_code_missing` (no valid file: refused, never opened), `setup_closed` (claimed while this request waited), `setup_busy` (lock not obtained) |
+| `check.sh` | `{"setup_required":true,"setup_code_required":true}` while unclaimed |
+
+Order inside the setup branch of `login.sh`: password rules, then `qm_setup_claim` (below), root password sync, session. A request from 127.0.0.1 gets no exception. The code is deleted only after `auth.json` is written, so a failed save leaves it usable.
+
+`qm_setup_claim` runs the claim as one step under an exclusive `flock` on `/tmp/qmanager_setup.lock`, so two parallel requests cannot both claim the unit. Under the lock it rechecks that `auth.json` is still missing, runs `qm_check_rate_limit`, checks the code, writes `auth.json` and deletes the code, so the lockout check and the failure count are atomic on this path. The wait is five seconds and fails closed (`setup_busy`, nothing written). A second request that loses the race gets `setup_closed`. `qmanager_setup_code` and `qmanager_reset_password` take the same lock when they create, rotate or delete the code. A stored code counts only if it is exactly 12 characters of the alphabet above; anything else is treated as no code (`setup_code_missing`), and the helper replaces it, and replaces a code whose file is not mode 0600 and owned by `www-data`.
+
+> ⚠️ WARNING: do not make a missing code file mean "skip the check". A unit with `auth.json` absent and no code (a wiped `/etc/qmanager`, a hand-deleted file) refuses setup until `qmanager_setup_code` is run over SSH or ADB.
+
+Upgrades: a claimed unit never runs the guard, so OTA changes nothing for it. `uninstall_rm520n.sh` removes `setup_code` on every uninstall, `--purge` or not.
+
 ---
 
 ## Two design decisions, chosen knowingly
@@ -311,5 +334,5 @@ Two things to keep in mind if you re-drive this by hand: `qm_check_rate_limit` r
 - Session model, cookies, `require_auth` / `_SKIP_AUTH` — `docs/reference/qmanager-independence.md`
 - The `/setup` wizard that calls `login.sh` with `enforce_strong` — `docs/reference/onboarding.md`
 - The public splash that calls `check.sh` on every load — `docs/reference/overview-splash.md`
-- Pre-auth visual language, `TonalBanner`, the pre-auth type scale — `DESIGN.md` > Typography > Hierarchy (pre-auth card exception)
+- Pre-auth visual language, `TonalBanner`, the pre-auth type scale — `../../../../docs/product/DESIGN.md` > Typography > Hierarchy (pre-auth card exception)
 - Glyphs on the pre-auth routes — `docs/reference/icon-system.md`

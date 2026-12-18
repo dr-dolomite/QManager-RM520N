@@ -34,10 +34,10 @@ export const CARD_DESC = "text-on-surface-variant text-sm";
 // Setting rows
 // -----------------------------------------------------------------------------
 
-const ROW_MIN_H = "min-h-[2.625rem]";
+const ROW_MIN_H = "min-h-10 pointer-coarse:min-h-11";
 const KEY_LH = "leading-5";
-/** A 42px control, the field and the segmented track alike. */
-const CONTROL_H = "h-[2.625rem]";
+/** A 40px control (44px on a coarse pointer), the field and the segmented track alike. */
+const CONTROL_H = "h-10 pointer-coarse:h-11";
 
 export const SETTING = {
   /** One card's rows. */
@@ -65,7 +65,7 @@ export const SETTING = {
 export const PROVIDER_TRIGGER = "w-56 max-w-full";
 
 /**
- * An address field: 42px, machine voice (addresses are opaque strings you
+ * An address field: 40px, machine voice (addresses are opaque strings you
  * compare), its width sized to the family's longest literal.
  */
 export const ADDRESS = {

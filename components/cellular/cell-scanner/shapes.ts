@@ -1,14 +1,10 @@
+// Cell Scanner family: shared geometry and tone contract for the sweep, the neighbour read
+// and the calculator (its section is last). Rationale and history: docs/reference/cell-scanner.md.
+
 import type { BadgeVariant } from "@/components/ui/badge";
 import type { MaterialSymbolName } from "@/components/ui/material-symbol";
 import type { TagVariant } from "@/components/ui/tag";
 import { cn } from "@/lib/utils";
-
-// =============================================================================
-// Cell Scanner family — shared geometry and tone contract
-// =============================================================================
-// One module for the sweep, the neighbour read and the calculator (its section is last).
-// Rationale and history: docs/reference/cell-scanner.md.
-// =============================================================================
 
 // -----------------------------------------------------------------------------
 // Page and section shells
@@ -71,9 +67,7 @@ export const POSTURE = {
 } as const;
 
 /**
- * The scanning routes' "the run listed nothing" panel — reached only after a
- * completed run with zero rows. No button: the hero above owns the action.
- */
+/** The scanning routes' "the run listed nothing" panel, shown after a completed run with zero rows. No button: the hero owns the action. */
 export const EMPTY_PANEL =
   "min-h-[13rem] rounded-tile border border-dashed border-outline";
 
@@ -126,7 +120,7 @@ export const LEDGER = {
   HEAD_BEST: "col-start-4 col-span-2 text-right",
 
   /** A two-line receipt on a phone, one five-track grid from `@lg/rows`. */
-  ROW: "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-4 py-3.5 @lg/rows:grid-cols-[minmax(0,1.25fr)_3.25rem_minmax(0,1fr)_6rem_5.25rem] @lg/rows:gap-x-3.5 @lg/rows:gap-y-0 @lg/rows:px-5 @lg/rows:py-[11px]",
+  ROW: "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-4 py-3.5 @lg/rows:grid-cols-[minmax(0,1.25fr)_3.25rem_minmax(0,1fr)_6rem_5.25rem] @lg/rows:gap-x-3.5 @lg/rows:gap-y-0 @lg/rows:px-5 @lg/rows:min-h-10 @lg/rows:py-2",
   /** Appended from the second rendered row on. */
   ROW_DIVIDER: "border-t border-border",
 
@@ -326,11 +320,11 @@ export const SKELETON_SHAPE = {
   /** Mirrors `HERO_LINK.ROOT`'s height. */
   LINK: "h-9 w-40 rounded-pill",
   /** Mirrors `TOOLBAR.FILTER`. */
-  FILTER: "h-[2.625rem] w-[18rem] max-w-full rounded-field",
+  FILTER: "h-10 pointer-coarse:h-11 w-[18rem] max-w-full rounded-field",
   /** Mirrors `TABLE.ROW`'s resolved 40px height. */
   ROW: "h-10 w-full rounded-inline",
   /** Mirrors the action Button size's height. */
-  ACTION: "h-[2.625rem] w-32 rounded-pill",
+  ACTION: "h-10 pointer-coarse:h-11 w-32 rounded-pill",
 } as const;
 
 // -----------------------------------------------------------------------------
@@ -343,14 +337,9 @@ export const SKELETON_SHAPE = {
 const CALC_IDENT = "text-[13px] tabular-nums";
 
 /**
- * `HERO_SHELL` PLUS THE GAP, rather than `RUN_HERO`, which it used to alias.
- *
- * The alias stopped being honest when the run hero dropped its `gap-5` for the
- * idle collapse (see `RUN_HERO`). Nothing on the calculator collapses — the
- * readout rail and the form are both always present — so its sections are
- * separated by a real flex gap, exactly as before. The geometry that genuinely
- * IS shared is still shared, by both reading from `HERO_SHELL`, so a retune of
- * the anchor's radius, padding or shadow still moves the two together.
+ * `HERO_SHELL` plus the gap. The calculator does not collapse, so unlike `RUN_HERO` it
+ * keeps a real flex gap; both still read the anchor's radius, padding and shadow from
+ * `HERO_SHELL`.
  */
 export const CALC_HERO = `${HERO_SHELL} gap-5`;
 
@@ -386,17 +375,9 @@ export const READOUT = {
 } as const;
 
 /**
- * Readout disc tones.
- *
- * `lte` and `nr` are IDENTITY, never health — they say which radio family owns
- * the answer, exactly as the `NetworkTypeBadge` beside them does. The rule that
- * identity fills must carry their meaning non-chromatically is satisfied by the
- * band label and the badge directly beneath the disc, both of which say "n78"
- * or "B3" in words.
- *
- * `idle` and `failed` are not identities and take the neutral and destructive
- * steps. Four states, four distinct glyphs at the call site — `tune`, then
- * `graphic_eq` for either radio, then `error`.
+ * Readout disc tones. `lte` and `nr` are identity, never health: they say which radio
+ * family owns the answer, and the band label and badge under the disc say it in words.
+ * `idle` and `failed` take the neutral and destructive steps.
  */
 export const READOUT_DISC: Record<"idle" | "lte" | "nr" | "failed", string> = {
   idle: "bg-surface-container-high text-on-surface-variant",
@@ -411,7 +392,7 @@ export const FORM = {
   TOP: "flex flex-wrap items-center justify-between gap-2",
   LABEL: "text-sm font-medium",
   /** Fixed 13.5rem so three one-word choices read as one control, not three stretched buttons. */
-  TABS: "grid h-[2.125rem] w-[13.5rem] grid-cols-3 rounded-pill bg-surface-container p-1",
+  TABS: "grid h-10 pointer-coarse:h-11 w-[13.5rem] grid-cols-3 rounded-pill bg-surface-container p-1",
   TAB: "rounded-pill text-xs",
   ROW: "flex gap-2",
   INPUT: `min-w-0 flex-1 ${CALC_IDENT} placeholder:text-sm`,

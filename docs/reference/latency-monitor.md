@@ -1,6 +1,6 @@
 # Latency Monitor Page
 
-> **Applies to:** RM520N-GL (SDX65) · written 2026-10-11 from source; the data captures behind the design were taken on serial `61368cd2`
+> **Applies to:** RM520N-GL (SDX65) · written 2026-10-11 from source; the data captures behind the design were taken on serial `<rm520n-unit>`
 > **RG501Q-EU (SDX55):** unverified — see [`platform-matrix.md`](./platform-matrix.md)
 
 `/monitoring/latency` shows how the cellular link is answering right now, how it has behaved over the last day, and how quickly a list of websites opens a connection. It is three cards under a plain page header: **Right now** (5fr) beside **History** (7fr), then a full-width **Sites** card. Each card reads a different data source at a different cadence, and every colour on the page is graded against the same two limits the user sets in Connection Quality. The page owns no backend of its own: Right now and History read the `qmanager_ping` / poller pipeline described in [connection-quality.md](connection-quality.md), and Sites reads the `qmanager_sites` daemon described in [sites-monitor.md](sites-monitor.md).

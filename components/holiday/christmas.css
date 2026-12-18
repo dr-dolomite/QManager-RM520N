@@ -1,0 +1,123 @@
+/* Styles for the Christmas season touches: the snow cap on the logo and the
+   string of lights on the greeting card. Reduced motion is decided in the
+   components through useMotionReduced(), which leaves out the classes that
+   animate; beyond the data-still overrides below, nothing here needs its own
+   reduced-motion guard. */
+
+.snow-cap {
+  fill: oklch(0.99 0.004 262);
+  stroke: oklch(0.7 0.09 262);
+  stroke-width: 1.1;
+  stroke-linejoin: round;
+}
+
+.dark .snow-cap {
+  fill: oklch(0.985 0.006 262);
+  stroke: oklch(0.83 0.06 262);
+  stroke-width: 0.9;
+}
+
+.snow-cap-settle {
+  transform-origin: 24px 8px;
+  animation: snow-cap-settle var(--duration-emphasized) var(--ease-emphasized)
+    both;
+}
+
+@keyframes snow-cap-settle {
+  from {
+    transform: translateY(-6px);
+    opacity: 0;
+  }
+}
+
+/* Warm light the bulbs cast onto the top of the card once they are on. */
+.christmas-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(60% 42% at 22% 0%, oklch(0.83 0.15 85 / 0.24), transparent 70%),
+    radial-gradient(55% 36% at 78% 0%, oklch(0.62 0.22 27 / 0.2), transparent 70%),
+    radial-gradient(70% 30% at 50% 0%, oklch(0.66 0.17 150 / 0.16), transparent 70%);
+  opacity: 0;
+  transition: opacity var(--duration-emphasized) var(--ease-standard);
+}
+
+.christmas-card[data-lit="true"]::before {
+  opacity: 1;
+}
+
+.christmas-lights-wire {
+  fill: none;
+  stroke: oklch(0.36 0.06 150);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+
+.dark .christmas-lights-wire {
+  stroke: oklch(0.46 0.07 150);
+}
+
+/* A bulb is dim glass until the string is lit; each bulb carries its own
+   --bulb-delay so they switch on one after another. */
+.christmas-bulb .bulb-glass {
+  opacity: 0.32;
+  filter: saturate(0.4) brightness(0.7);
+  transition:
+    opacity var(--duration-quick) var(--ease-standard) var(--bulb-delay, 0ms),
+    filter var(--duration-quick) var(--ease-standard) var(--bulb-delay, 0ms);
+}
+
+.christmas-bulb .bulb-shine {
+  fill: white;
+  opacity: 0;
+  transition: opacity var(--duration-quick) var(--ease-standard)
+    var(--bulb-delay, 0ms);
+}
+
+.christmas-bulb .bulb-glow {
+  opacity: 0;
+  filter: blur(4.5px);
+  transition: opacity var(--duration-quick) var(--ease-standard)
+    var(--bulb-delay, 0ms);
+}
+
+[data-lit="true"] .christmas-bulb .bulb-glass {
+  opacity: 1;
+  filter: none;
+}
+
+[data-lit="true"] .christmas-bulb .bulb-shine {
+  opacity: 0.55;
+}
+
+[data-lit="true"] .christmas-bulb .bulb-glow {
+  opacity: 0.6;
+}
+
+/* Reduced motion: the bulbs and their warm cast are simply on. */
+[data-still="true"] .christmas-bulb *,
+.christmas-card[data-still="true"]::before {
+  transition: none;
+}
+
+:root:not(.dark) [data-lit="true"] .christmas-bulb .bulb-glow {
+  opacity: 0.45;
+}
+
+/* The card's one ambient loop: each lit bulb's glow breathes, starting at its
+   own --bulb-phase. The delay is positive and the loop has no from-keyframe,
+   so each glow starts from its lit value instead of jumping mid-cycle. */
+[data-twinkle="true"]:not([data-still="true"]) .christmas-bulb .bulb-glow {
+  animation: bulb-twinkle var(--duration-ambient) var(--ease-ambient)
+    var(--bulb-phase) infinite alternate;
+}
+
+@keyframes bulb-twinkle {
+  to {
+    opacity: 0.18;
+  }
+}

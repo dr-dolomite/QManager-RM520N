@@ -202,7 +202,7 @@ function MetricBlock({
       <dl className={ROW_STACK}>
         {draft === "custom" ? (
           <div className="flex flex-col gap-1">
-            <div className={ROW.ROOT}>
+            <div className={ROW.ROOT_FIELD}>
               <dt className={ROW.KEY}>
                 <label htmlFor={fieldId}>{t(`${K}.row.limit`)}</label>
               </dt>

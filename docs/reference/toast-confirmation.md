@@ -2,7 +2,7 @@
 
 > **Applies to:** RM520N-GL (SDX65) and RG501Q-EU · frontend-only, device-independent · ported from QManager-the101 2026-10-06
 
-Every user-initiated mutation that finishes is confirmed by exactly one `sonner` toast, success or failure, and by nothing that fades (**The Toast-Confirms Rule**, user decision). A transient "Applied" / "Saved" chip or any other self-dismissing success label is retired. `SaveButton`'s own Saving.../Saved! flash is the control's state and stays, as do persistent states (Locked, Active, a failure line that stays beside its draft). The rule, its Do/Don't rows and the never-toast list live in `DESIGN.md` > Components > **Confirmation Toasts**; the one-paragraph form is in `CLAUDE.md`. This doc holds what those cannot: the implementation traps and RM520N's current status.
+Every user-initiated mutation that finishes is confirmed by exactly one `sonner` toast, success or failure, and by nothing that fades (**The Toast-Confirms Rule**, user decision). A transient "Applied" / "Saved" chip or any other self-dismissing success label is retired. `SaveButton`'s own Saving.../Saved! flash is the control's state and stays, as do persistent states (Locked, Active, a failure line that stays beside its draft). The rule, its Do/Don't rows and the never-toast list live in `../../../../docs/product/DESIGN.md` > Components > **Confirmation Toasts**; the one-paragraph form is in `CLAUDE.md`. This doc holds what those cannot: the implementation traps and RM520N's current status.
 
 ## Quick Reference
 
@@ -33,7 +33,7 @@ Every user-initiated mutation that finishes is confirmed by exactly one `sonner`
 
 **The `if (await save())` trap.** When a mutator that returned a boolean starts returning an object, an unchanged `if (await save())` is truthy for **every** outcome and TypeScript does not flag it, so every success toast fires after a failure. Change the call sites in the same commit (grep the importers) and test `res.success`. RM520N's hooks are mostly `Promise<boolean>` today (116 such signatures under `hooks/`, not all of them mutators) and `docs/FRONTEND.md` shows both shapes, so this is the likeliest way a conversion goes wrong.
 
-**Effect-based toasts: deterministic `id`, and only for a transition seen in this session.** An apply that settles later (profile apply, a list download, an install) is announced from an effect, which re-runs on re-render, in StrictMode and on a language switch (a new `t` identity; see `.claude/agent-memory/ui-builder/reference-t-identity-churn-kills-intervals.md`). Two guards are required together: a sonner `id` derived from the run, so a repeat replaces instead of stacking, and proof the terminal state was reached by an action this page started. A result merely loaded on mount, or a status file left in `/tmp`, never toasts.
+**Effect-based toasts: deterministic `id`, and only for a transition seen in this session.** An apply that settles later (profile apply, a list download, an install) is announced from an effect, which re-runs on re-render, in StrictMode and on a language switch (a new `t` identity, which also tears down a polling interval whose `useCallback` lists `t` in its deps and never re-arms it; read `t` through a `tRef` in such callbacks). Two guards are required together: a sonner `id` derived from the run, so a repeat replaces instead of stacking, and proof the terminal state was reached by an action this page started. A result merely loaded on mount, or a status file left in `/tmp`, never toasts.
 
 **A toast fired from a page's mount effect is lost: `<Toaster />` renders after `{children}`.** `app/layout.tsx` renders the page before `<Toaster />`, so a `toast.*` called synchronously from a mount effect is published before sonner has subscribed. Defer it one tick with `window.setTimeout(() => toast.success(...), 0)`. Use no cleanup when a one-shot flag is consumed on the first pass, or StrictMode's second pass would cancel the only toast. Handler- and `await`-fired toasts fire long after mount and do not hit this.
 
@@ -57,10 +57,10 @@ Polling and background or automatic work; draft-only edits (a pill, an input, a 
 
 ## RM520N status (measured at `0fbd9ee5`, before the design-parity port)
 
-The rule is partly met by habit. These gaps are tracked in `DESIGN.md` > Migration Deltas; sweep a surface when you next touch it.
+The rule is partly met by habit. These gaps are tracked in `../../../../docs/product/DESIGN.md` > Migration Deltas; sweep a surface when you next touch it.
 
 - **Handler-level toasts are pervasive:** 88 `toast.success(` and 98 `toast.error(` sites (`git grep -E 'toast\.(success|error)\('` over `app components hooks lib`).
-- **Stale-closure sites: fixed (2026-10-06).** The seven sites now toast `result.error` from `MutationResult` (`types/mutation-result.ts`, `{ ok, error }`), returned by `deleteProfile`, the SMS forwarding `saveSettings`/`sendTest`/`clearFailures`, `saveTtlHl`, `saveMtu` and `disableMtu`. Use the same shape for any new mutator and test `res.ok`. The alerts card's `handleSave` and `handleTest` were the last two; `useAlerts.saveSettings` and `sendTest` now return `MutationResult` too.
+- **Stale-closure sites: fixed (2026-10-06).** The seven sites now toast `result.error` from `MutationResult` (`types/mutation-result.ts`, `{ ok, error }`), returned by `deleteProfile`, the SMS forwarding `saveSettings`/`sendTest`/`clearFailures`, `saveTtlHl`, `saveMtu` and `disableMtu`. Use the same shape for any new mutator and test `res.ok`. The alerts card's `handleSave` and `handleTest` were the last two; `useAlerts.saveSettings` and `sendTest` now return `MutationResult` too.
 - **Raw `navigator.clipboard`: migrated (2026-10-06).** All nine callers now use `copyText`; only `lib/clipboard.ts` touches the API. `copyable-command.tsx` is unused and still has two hard-coded English toasts.
 - **Hard-coded English toasts, 10:** 8 in `components/nav-user.tsx` and 2 in `components/ui/copyable-command.tsx` (pattern `toast.(error|success)("`). Every toast string goes through `t()`.
 - **Transient Saved chips:** `useSaveFlash` appears in 26 files and `markSaved()` in 27 (67 sites). Most are `SaveButton`'s own flash, which stays. Status text that fades beside a toast is retired. **Landed 2026-10-06:** all five faded after 1800 ms (`alerts-settings-card.tsx`, the Watchdog save bar — retired later the same day, its commit now lives in `watchdog/watchdog-foot.tsx` — `scheduled-operations-card.tsx` and `speed-limit-card.tsx` already toasted, so the label was deleted; `cellular-settings.tsx`'s own `setTimeout` only drove `SaveButton`'s flash and it had **no** toast, so it now uses `useSaveFlash` and toasts success or failure from `handleSave`).
@@ -68,7 +68,7 @@ The rule is partly met by habit. These gaps are tracked in `DESIGN.md` > Migrati
 
 ## Related
 
-- `DESIGN.md` > Components > Confirmation Toasts, and The Toast-Confirms Rule under Named Rules.
-- `PRODUCT.md` Principle 3 (interfaces that never lie).
+- `../../../../docs/product/DESIGN.md` > Components > Confirmation Toasts, and The Toast-Confirms Rule under Named Rules.
+- `../../../../docs/product/PRODUCT.md` Principle 3 (interfaces that never lie).
 - [dashboard-state-motion.md](dashboard-state-motion.md) Part 3: `SaveButton`'s own Saved flash and why it carries no `aria-live`.
 - [i18n.md](i18n.md): the five-catalog parity gate every toast key lands in.

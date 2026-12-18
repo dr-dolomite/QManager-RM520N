@@ -1509,5 +1509,11 @@
     "strong_label": "Gunakan kata sandi kuat",
     "strong_hint_label": "Tentang kata sandi kuat",
     "strong_hint": "Memerlukan huruf besar, huruf kecil, dan angka."
+  },
+  "christmas": {
+    "title": "Selamat Natal",
+    "title_second_line": "dan selamat tahun baru",
+    "message": "Sinyal kuat, ping rendah, dan modem yang tenang selama liburan. Terima kasih telah menggunakan QManager tahun ini.",
+    "dismiss": "Terima kasih, Anda juga"
   }
 }

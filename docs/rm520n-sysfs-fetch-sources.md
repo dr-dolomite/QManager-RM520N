@@ -183,6 +183,8 @@ The original QMI conclusion ("not worth it") appears to have been formed against
 
 ### Service inventory (from `qrtr-lookup`, run live)
 
+The RM520N-GL QRTR bus advertises no IMS service (IMSA or IMSS), and no `qmicli` binary is installed.
+
 Every QMI service QManager would want is **already advertised by the modem at boot** on QRTR Node 3:
 
 | QMI svc ID | Service name | Node | Port | Maps to today's AT path |

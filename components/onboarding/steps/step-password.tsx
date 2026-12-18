@@ -21,6 +21,9 @@ import { cn } from "@/lib/utils";
 import { DUR, EASE_QUICK, EASE_STANDARD, STAGGER_STEP_ROWS } from "@/lib/motion";
 import { STEP_DESCRIPTION, STEP_HEADING } from "../shapes";
 
+// Onboarding step that sets the web password (and the optional device name) and creates the first session.
+// Needs the installer's one-time setup code when the backend asks for one.
+
 function getStrength(pw: string): 0 | 1 | 2 | 3 | 4 {
   if (pw.length === 0) return 0;
   let score = 0;
@@ -48,9 +51,20 @@ interface StepPasswordProps {
   onLoadingChange: (loading: boolean) => void;
   onSubmitRef: (fn: () => Promise<void>) => void;
   onValidityChange: (valid: boolean) => void;
+  setupCodeRequired: boolean;
+  setupCode: string;
+  onSetupCodeChange: (code: string) => void;
 }
 
-export function StepPassword({ onSuccess, onLoadingChange, onSubmitRef, onValidityChange }: StepPasswordProps) {
+export function StepPassword({
+  onSuccess,
+  onLoadingChange,
+  onSubmitRef,
+  onValidityChange,
+  setupCodeRequired,
+  setupCode,
+  onSetupCodeChange,
+}: StepPasswordProps) {
   const { t } = useTranslation("onboarding");
 
   const strengthLabels = [
@@ -71,7 +85,8 @@ export function StepPassword({ onSuccess, onLoadingChange, onSubmitRef, onValidi
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const strength = getStrength(password);
-  const canContinue = isPasswordValid(password, useStrongPassword) && confirm.length > 0 && password === confirm;
+  const codeOk = !setupCodeRequired || setupCode.trim().length > 0;
+  const canContinue = codeOk && isPasswordValid(password, useStrongPassword) && confirm.length > 0 && password === confirm;
 
   useEffect(() => {
     onValidityChange(canContinue);
@@ -97,7 +112,7 @@ export function StepPassword({ onSuccess, onLoadingChange, onSubmitRef, onValidi
     setIsSubmitting(true);
     onLoadingChange(true);
     try {
-      const result = await setupPassword(password, confirm, useStrongPassword);
+      const result = await setupPassword(password, confirm, useStrongPassword, setupCodeRequired ? setupCode : "");
       if (result.success) {
         // The password is set either way; a failed SSH root sync is a warning that outlives the step.
         if (result.sshSynced === false) {
@@ -124,7 +139,7 @@ export function StepPassword({ onSuccess, onLoadingChange, onSubmitRef, onValidi
       setIsSubmitting(false);
       onLoadingChange(false);
     }
-  }, [displayName, password, confirm, useStrongPassword, onSuccess, onLoadingChange, t]);
+  }, [displayName, password, confirm, useStrongPassword, setupCodeRequired, setupCode, onSuccess, onLoadingChange, t]);
 
   useEffect(() => {
     onSubmitRef(handleSubmit);
@@ -139,6 +154,27 @@ export function StepPassword({ onSuccess, onLoadingChange, onSubmitRef, onValidi
 
       <form onSubmit={(e) => { e.preventDefault(); void handleSubmit(); }}>
         <FieldGroup>
+          {setupCodeRequired && (
+            <Field>
+              <FieldLabel htmlFor="onboard-setup-code">{t("password.label_setup_code")}</FieldLabel>
+              <Input
+                id="onboard-setup-code"
+                type="text"
+                placeholder={t("password.placeholder_setup_code")}
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                required
+                aria-describedby="onboard-setup-code-desc"
+                value={setupCode}
+                onChange={(e) => onSetupCodeChange(e.target.value)}
+                disabled={isSubmitting}
+                className="font-mono tracking-wider"
+              />
+              <FieldDescription id="onboard-setup-code-desc">{t("password.hint_setup_code")}</FieldDescription>
+            </Field>
+          )}
+
           <Field>
             <FieldLabel htmlFor="onboard-name">
               {t("password.label_name")}{" "}

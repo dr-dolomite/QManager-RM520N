@@ -215,7 +215,7 @@ This is the client's own observation, not a fabricated timestamp, and it resets 
 
 ## The dashboard widget
 
-`components/dashboard/carrier-aggregation.tsx`, mounted `col-span-full` on the dashboard. It **replaces** the old `components/dashboard/scc-status.tsx` Secondary Carriers card, which is deleted; the SCC card rendered a strict subset of these tiles. DESIGN.md names this a signature component under "Carrier Aggregation strip".
+`components/dashboard/carrier-aggregation.tsx`, mounted `col-span-full` on the dashboard. It **replaces** the old `components/dashboard/scc-status.tsx` Secondary Carriers card, which is deleted; the SCC card rendered a strict subset of these tiles. `../../../../docs/product/DESIGN.md` names this a signature component under "Carrier Aggregation strip".
 
 Anatomy, top to bottom:
 
@@ -227,7 +227,7 @@ Behavioral notes worth keeping:
 
 - **Role is always text, never colour alone.** The role chip carries the words so the information survives glare, greyscale, and the tile row scrolling out of view.
 - **Quality chips use the functional four**, not the radio family's hue. A chip whose fill encoded RAT while its label said "Excellent" would contradict itself. The band pill keeps the identity hue.
-- **Narrow containers drop the chain to a bare proportion bar** (`@md/ca`), because at phone width a 10% segment is narrower than its own horizontal padding and the labels would clip to nothing. The stacked tiles below carry every label the segments give up. Tiles go `grid-cols-1` to `@md/ca:2` to `@3xl/ca:4`.
+- **Narrow containers drop the chain to a bare proportion bar** (`@md/ca`), because at phone width a 10% segment is narrower than its own horizontal padding and the labels would clip to nothing. The stacked tiles below carry every label the segments give up. Past `@md/ca` each segment is its own size container (`@container/seg`), and a label shows only when the segment's content box can hold it (a band label by its own length, 20px for two characters to 36px for four; MHz 56px), so a small carrier shows less at any share; the inline `width` stays the truth. Tiles go `grid-cols-1` to `@md/ca:2` to `@3xl/ca:4`.
 
 ### Motion
 
@@ -247,4 +247,4 @@ The `scc.*` namespace in `public/locales/*/dashboard.json` is **replaced** by `c
 - Backend AT plumbing and `qcmd` serialization: [at-command-transport.md](at-command-transport.md)
 - Band locking reads active bands from the same `carrier_components` array (`types/band-locking.ts`): see [sim-profiles.md](sim-profiles.md) for how scenario-bound band locks interact
 - CA change alerts (`LTE CA activated`, band add/remove diffs): `scripts/usr/lib/qmanager/events.sh`, routed per [alerts.md](alerts.md)
-- Design canon for the strip: `DESIGN.md` > Carrier Aggregation strip (signature component)
+- Design canon for the strip: `../../../../docs/product/DESIGN.md` > Carrier Aggregation strip (signature component)

@@ -1,6 +1,3 @@
-import type { BadgeVariant } from "@/components/ui/badge";
-import type { MaterialSymbolName } from "@/components/ui/material-symbol";
-
 // =============================================================================
 // Tower Locking shapes — geometry, tone maps and verdict logic
 // =============================================================================
@@ -10,6 +7,9 @@ import type { MaterialSymbolName } from "@/components/ui/material-symbol";
 // Page anatomy: header, "Right now", automation (failover, schedule, keep-after-reboot), then a 2-up of leg cards.
 // Failover and keep-after-reboot act on the whole modem, not a leg (`save_ctrl,v,v` writes both radios).
 // =============================================================================
+
+import type { BadgeVariant } from "@/components/ui/badge";
+import type { MaterialSymbolName } from "@/components/ui/material-symbol";
 
 // --- Surfaces ----------------------------------------------------------------
 
@@ -397,17 +397,17 @@ export const SKELETON_SHAPE = {
   CARD_CHIP: "h-5 w-24",
   SECTION_TITLE: "h-5 w-32",
   FIELD_LABEL: "h-3 w-24",
-  FIELD_CONTROL: "h-[2.625rem] w-full rounded-field",
+  FIELD_CONTROL: "h-10 pointer-coarse:h-11 w-full rounded-field",
   TILE_VALUE: "h-8 w-24 rounded-field",
-  ACTION: "h-[2.625rem] w-36 rounded-pill",
-  ACTION_SECONDARY: "h-[2.625rem] w-40 rounded-pill",
-  REVEAL: "h-[2.625rem] w-[2.625rem] rounded-pill",
+  ACTION: "h-10 pointer-coarse:h-11 w-36 rounded-pill",
+  ACTION_SECONDARY: "h-10 pointer-coarse:h-11 w-40 rounded-pill",
+  REVEAL: "h-10 w-10 pointer-coarse:h-11 pointer-coarse:w-11 rounded-pill",
   CONTROL_ROW: "h-[3.25rem] w-full rounded-field",
   READBACK: "h-[4.25rem] w-full rounded-field",
   CARRIER_TILE: "h-[5.4375rem] w-full rounded-tile",
   AUTO_TILE: "h-[14.625rem] w-full rounded-tile",
   VERDICT: "h-[3.25rem] w-full rounded-tile",
-  PERSIST_FIELD: "h-[2.625rem] w-[17.125rem] rounded-pill",
+  PERSIST_FIELD: "h-10 pointer-coarse:h-11 w-[17.125rem] rounded-pill",
   DAY_CHIP: "size-11 rounded-pill",
 } as const;
 

@@ -1,3 +1,5 @@
+// Segmented pill group that falls back to a Select on narrow cards.
+
 "use client";
 
 import * as React from "react";
@@ -14,68 +16,27 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { transitionStandard } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
-// =============================================================================
-// SegmentedField — a pill group above the card breakpoint, a Select below it
-// =============================================================================
-// The shared, icon-set-agnostic primitive. The cellular settings family
-// (`cellular-settings-card.tsx`, `apn-settings-card.tsx`) renders it with the
-// Material Symbols check glyph, and a route on the other icon set (lucide)
-// renders the same control without crossing the icon boundary
-// (DESIGN.md > Icons). This file imports NEITHER icon set: the caller renders
-// the check glyph through the required `glyph` prop.
+// A pill group above the card breakpoint, a Select below it. Icon-set-agnostic: the
+// caller renders the check glyph through the required `glyph` prop (DESIGN.md > Icons).
 //
-// WHY THE FILL TRAVELS RATHER THAN CROSS-FADES. Segments have unequal label
-// widths ("Automatic" vs "LTE only"), so two stacked fills fading into each
-// other visibly jump. One `motion.span` rendered inside whichever segment is
-// active, sharing a `layoutId`, makes Motion tween the BOX between positions —
-// which also means nothing here animates `width` (DESIGN.md > Transform-Only).
+// The fill is one `motion.span` that shares a `layoutId`, so Motion tweens its box between
+// segments of unequal width and nothing animates `width` (DESIGN.md > Transform-Only).
+// The `layoutId` comes from a module counter read once per mount: `useId` repeats for two
+// routes of the same shape, and the thumb then flies in from the old route's thumb.
+// The wrapper is a `layoutRoot`, so the thumb is measured against its own track and a card
+// that shifts on the page does not slide it.
 //
-// THE layoutId MUST BE UNIQUE PER MOUNT, NOT JUST PER TREE POSITION. A surface
-// can render several of these at once. A module-constant id makes every thumb
-// share one layout group and fling across the card on first paint. `useId` is
-// not enough either: it is derived from tree position, so two routes with the
-// same shape (two routes of the same shape) mint the SAME ids, and a
-// route switch that unmounts one and mounts the other in one commit hands each
-// thumb the old route's thumb as its shared-layout predecessor — it flies in
-// from wherever that one sat. A module counter read once per mount can't repeat.
+// Every segment reserves the check glyph, hidden with `GLYPH_RESERVED` and never with
+// `display` or a conditional render. Rendering it only on the active segment changed both
+// ends of the animation mid-flight (the glyph plus `gap-2` is 24px, 21.7px at the old `gap-1.5` when this was measured; measured first
+// frame `translate3d(-266.99px, 0, 0) scale(1.13606, 1)`, a 14% stretch).
+// There is no first-paint guard on purpose: the per-instance `layoutId` fixed the fling it
+// guarded against, and `initial={false}` governs enter animations, not layout projection
+// (DESIGN.md > The Non-Load-Bearing Rule).
 //
-// THE THUMB TRAVELS RELATIVE TO ITS OWN TRACK. The wrapper is a `layoutRoot`,
-// so Motion measures the thumb against it instead of the page. Without it,
-// anything that shifts the card on the page while the control re-renders (an
-// apply banner or stepper appearing above it, a row collapsing, a rebase after
-// an apply) makes every thumb "catch up" to its new page position — a vertical
-// slide on a control whose only axis of travel is horizontal.
-//
-// EVERY SEGMENT RESERVES THE CHECK GLYPH, AND THAT IS THE FIX. The thumb is
-// `absolute inset-0`, so its box IS the segment's box. The glyph plus `gap-1.5`
-// is worth 21.7px and used to render only on the ACTIVE segment, which meant a
-// click changed BOTH ends of the animation Framer was computing, mid-flight:
-// measured first frame `translate3d(-266.99px, 0, 0) scale(1.13606, 1)`, so the
-// pill stretched 14% while it travelled and its caps read as ellipses. The label
-// you clicked slid 21.8px out from under your cursor, un-animated, and the rest
-// of the track reshuffled as a hard cut while the one animated thing glided for
-// 600ms. The glyph now renders on every segment and hides with
-// `SEGMENTED.GLYPH_RESERVED` (opacity + scale, never `display` or a conditional
-// render — both of those give the box back).
-//
-// THERE IS NO FIRST-PAINT GUARD ANY MORE, and its removal is the point rather
-// than an omission. It ran one rAF frame at zero duration on mount to stop the
-// thumb sliding in from nowhere. That fling was caused by the layoutId being a
-// MODULE CONSTANT; per-instance scoping fixed it, and the guard has been dead weight ever
-// since — rendered settled from first paint the thumb carries only
-// `style="opacity: 1;"` at mount, because a `layoutId` node with no predecessor
-// in its stack has no snapshot to animate from. It was a live violation of
-// DESIGN.md > The Non-Load-Bearing Rule. `initial={false}` is NOT its
-// replacement: that governs enter animations of animated VALUES, not layout
-// projection, and adding it would substitute a prop for a mechanism.
-//
-// THE SELECT IS NOT A DEGRADED FALLBACK. A few segments do not fit one row on a
-// phone, and shrinking them under a 44px touch target is not an option on a
-// surface field techs use on a tablet in the field. Both controls are bound to
-// the same state; below the breakpoint the Select IS the control. Pass
-// `breakpoint="never"` for a row with 2–3 short options (On/Off, Low/Normal/
-// High) that always fits and should never fall back to a Select.
-// =============================================================================
+// Below the breakpoint the Select is the control, not a degraded fallback, because
+// shrinking segments under a 44px touch target is not an option. `breakpoint="never"`
+// keeps the pill group at every width for 2-3 short options (On/Off, Low/Normal/High).
 
 export interface SegmentedOption<T extends string> {
   value: T;
@@ -92,9 +53,11 @@ export interface SegmentedOption<T extends string> {
  * rules this shape exists to satisfy.
  */
 export const SEGMENTED = {
+  /** 4px track around a 32px segment: 40px overall, one height with the field. */
   TRACK: "flex rounded-pill bg-surface-container-high p-1",
+  /** 36px on a coarse pointer, so the track meets the 44px touch floor. */
   SEGMENT:
-    "relative h-[2.125rem] gap-1.5 rounded-pill px-4 text-[0.84375rem] font-medium text-on-surface-variant hover:bg-transparent hover:text-on-surface data-[state=on]:bg-transparent data-[state=on]:font-semibold data-[state=on]:text-primary-foreground disabled:pointer-events-none disabled:opacity-50",
+    "relative h-8 pointer-coarse:h-9 gap-2 rounded-pill px-4 text-[0.84375rem] font-medium text-on-surface-variant hover:bg-transparent hover:text-on-surface data-[state=on]:bg-transparent data-[state=on]:font-semibold data-[state=on]:text-primary-foreground disabled:pointer-events-none disabled:opacity-50",
   /** The travelling fill. */
   THUMB: "absolute inset-0 rounded-pill bg-primary",
   /** Label sits above the thumb. */
@@ -112,15 +75,7 @@ export const SEGMENTED = {
    */
   GLYPH_ACTIVE:
     "relative opacity-100 scale-100 transition-[opacity,transform] duration-[var(--duration-quick)] ease-[var(--ease-quick)]",
-  /**
-   * The same glyph on an INACTIVE segment: still in the box, invisible to the
-   * eye. THIS IS THE PRIMARY FIX for the segmented control's travelling fill,
-   * and it is a layout fix, not a decoration. See the header comment for the
-   * measurements that made this the fix.
-   *
-   * `opacity` + `scale` ONLY — never `display`, `hidden` or a conditional
-   * render, all three of which give the box back.
-   */
+  /** The glyph on an INACTIVE segment: in the box, invisible. `opacity` and `scale` only (see the header). */
   GLYPH_RESERVED:
     "relative opacity-0 scale-[0.6] transition-[opacity,transform] duration-[var(--duration-quick)] ease-[var(--ease-quick)]",
 } as const;
@@ -205,7 +160,7 @@ export interface SegmentedFieldProps<T extends string> {
    * `.GLYPH_RESERVED`) the caller's icon element must carry.
    */
   glyph: (className: string) => React.ReactNode;
-  /** Overrides the fallback Select's trigger classes. Defaults to the canon 42px field. */
+  /** Overrides the fallback Select's trigger classes. Defaults to the canon field (40px, 44px on a coarse pointer). */
   selectTriggerClassName?: string;
 }
 

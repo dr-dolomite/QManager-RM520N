@@ -1,3 +1,5 @@
+// Button primitive: variants, sizes and the tonal role actions.
+
 import * as React from "react"
 import { Slot } from "@radix-ui/react-slot"
 import { cva, type VariantProps } from "class-variance-authority"
@@ -19,13 +21,9 @@ const buttonVariants = cva(
         ghost:
           "hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
         link: "text-primary underline-offset-4 hover:underline",
-        // Tonal secondary actions: a role container plus its own `on-` ink. Never
-        // build this by hand as `variant="ghost"` plus a `bg-*-container`
-        // override — `ghost`'s own `dark:hover:bg-accent/50` compiles to a
-        // `:is(.dark *)`-qualified selector, which outranks a plain `hover:`
-        // override on specificity alone, so the intended tonal hover silently
-        // loses to ghost's neutral one in dark mode. These variants carry no
-        // conflicting hover class, so there is nothing to lose to.
+        // Tonal actions: a role container plus its own `on-` ink. Not `ghost` plus a
+        // `bg-*-container` override: ghost's `dark:hover:bg-accent/50` outranks a plain
+        // `hover:` on specificity, so the tonal hover loses in dark mode.
         tonal:
           "bg-primary-container text-on-primary-container hover:bg-primary-container/80",
         "tonal-destructive":
@@ -33,20 +31,19 @@ const buttonVariants = cva(
         "tonal-neutral":
           "bg-surface-container text-on-surface hover:bg-surface-container-high",
       },
-      // The `has-[>svg]:` padding rules tighten a button that carries an icon
-      // beside its label. `MaterialSymbol` renders a <span>, so each one is
-      // mirrored for `>[data-slot=material-symbol]` or an icon+label button on a
-      // Material route silently keeps the wider text-only padding — a quiet 8px
-      // width shift, consistent across a page and therefore easy to miss.
-      // See docs/reference/icon-system.md > The sizing gotcha for why the
-      // `size-*` rules above are NOT mirrored (an inline fontSize outranks them).
+      // Each `has-[>svg]:` pad rule is mirrored for `>[data-slot=material-symbol]`, because
+      // `MaterialSymbol` renders a <span> and would keep the wider text-only pad (an 8px
+      // shift). The `size-*` rules are not mirrored: see docs/reference/icon-system.md >
+      // The sizing gotcha.
       size: {
         default: "h-9 px-4 py-2 has-[>svg]:px-3 has-[>[data-slot=material-symbol]]:px-3 pointer-coarse:h-11",
-        xs: "h-6 gap-1 px-2 text-xs has-[>svg]:px-1.5 has-[>[data-slot=material-symbol]]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
-        sm: "h-8 gap-1.5 px-3 has-[>svg]:px-2.5 has-[>[data-slot=material-symbol]]:px-2.5",
+        // xs keeps its 8px pad beside an icon: 4px would set a 12px glyph inside the 24px pill's cap.
+        xs: "h-6 gap-1 px-2 text-xs [&_svg:not([class*='size-'])]:size-3",
+        sm: "h-8 px-3 has-[>svg]:px-2 has-[>[data-slot=material-symbol]]:px-2",
         lg: "h-10 px-6 has-[>svg]:px-4 has-[>[data-slot=material-symbol]]:px-4",
-        // The page action: 42px clears the 44px coarse floor once its 2px ring gap is counted.
-        action: "h-[2.625rem] px-5 font-semibold has-[>svg]:px-4 has-[>[data-slot=material-symbol]]:px-4",
+        // The page action: one height with the field and the segmented track, 40px under a
+        // mouse and the 44px touch floor on a coarse pointer.
+        action: "h-10 pointer-coarse:h-11 px-5 font-semibold has-[>svg]:px-4 has-[>[data-slot=material-symbol]]:px-4",
         // Icon buttons keep their painted size; a centred 44px hit area meets the coarse floor.
         icon: "size-9 pointer-coarse:after:absolute pointer-coarse:after:top-1/2 pointer-coarse:after:left-1/2 pointer-coarse:after:size-11 pointer-coarse:after:-translate-x-1/2 pointer-coarse:after:-translate-y-1/2",
         "icon-xs": "size-6 [&_svg:not([class*='size-'])]:size-3",

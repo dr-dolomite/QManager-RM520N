@@ -55,8 +55,9 @@ needs Pillow, which the Anaconda `python` on this machine has.
   If that path is gone (plugin updated), use the newest version under
   `C:/Users/RUS-LEGION5/.claude/plugins/cache/impeccable/impeccable/`, or invoke the
   `impeccable:impeccable` skill with a critique-only argument. Don't run it twice in one run.
-- **Project canon.** `DESIGN.md` is 160 KB, so read only the parts you decide with:
-  - Migration Deltas (what is tracked as not yet migrated) and the Overview
+- **Project canon.** `../../../../../docs/product/DESIGN.md` is 160 KB, so read only the parts you decide with:
+  - The Overview (its Port Status notes describe another codebase, so judge migration state
+    from this edition's code)
   - Layout, its Named Rules, The Scanning Rules and The Full-Width Page Rule
   - Components > Chips and tags, Cards / Containers, Tiles, Metric rows, Inputs / Fields, Icons,
     and its Named Rules
@@ -66,7 +67,7 @@ needs Pillow, which the Anaconda `python` on this machine has.
   - Typography > The Two-Voice Rule and The Machine-Voice Rule
   - Shapes and Elevation & Depth (radius scale, card sheen)
 
-  And `PRODUCT.md` Principles 3, 4, 7 and 8 plus its Anti-references block. Much of the app is
+  And `../../../../../docs/product/PRODUCT.md` Principles 3, 4, 7 and 8 plus its Anti-references block. Much of the app is
   pre-migration, so check what's actually enforced before calling something a regression.
 - **The page's code.** Start at `app/<route>/page.tsx` and follow it to the components and the
   family's `shapes.ts` (`components/cellular/*/shapes.ts`, `components/dashboard/shapes.ts`, …).
@@ -82,10 +83,9 @@ needs Pillow, which the Anaconda `python` on this machine has.
   a given modem).
 - **Philosophy.** Read `references/philosophy.md`.
 
-**Recon on a wide surface.** When the tree is too big to read inline, dispatch `qm-scout` tickets
-(read-only, so two can run at once; announce the fan-out). Never `Explore`, `general-purpose`,
-`Plan` or an `orchestra-*` agent. Two briefs, verbatim dumps rather
-than summaries:
+**Recon on a wide surface.** When the tree is too big to read inline, hand the reading to
+read-only helpers, as the root `AGENTS.md` says for delegation (two can run at once; announce the fan-out).
+Two briefs, verbatim dumps rather than summaries:
 
 - **Surface map:** route files and what each is, every component in the tree with line counts,
   the family `shapes.ts` in full, exported prop interfaces, hooks and the CGI each hits, the
@@ -126,7 +126,7 @@ Work through `references/critique-checklist.md`:
 
 1. The feature doc records the surface as built on a previous, superseded system.
 2. A retired token is still consumed: it survives in `app/globals.css`, a handful of files read it,
-   and `DESIGN.md` never mentions it.
+   and `../../../../../docs/product/DESIGN.md` never mentions it.
 3. An existing mock predates the confirmed direction (a `.dc.html` under `reimagine/` authored before
    the direction was set is content reference only, never a visual target).
 
@@ -233,7 +233,7 @@ Short, because the artifact carries the detail. In this order:
 5. **The gate.** The open "Your call" questions, asked with `AskUserQuestion`. Do not start building.
 
 On approval (with amendments), the run is built on the normal change flow,
-frontend-only, usually built by `ui-builder` and checked by `qm-verifier`. The approved artifact is
+frontend-only, and checked as its tier says. The approved artifact is
 the brief: hand the builders its URL, the change table and the relevant excerpt, never the whole
 page. Amendments that change the design go back into the artifact first (republish), so the
 approved page matches what gets built.

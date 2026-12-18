@@ -26,6 +26,8 @@ date) that a bare ICCID line in a flat file can't.
 
 ---
 
+On the RM520N-GL a SIM inserted while the modem runs is not seen until a power cycle. See [SIM hot-swap detection](cellular-basic-settings.md#sim-hot-swap-detection-atqsimdet).
+
 ## Quick Reference
 
 | Item | Value |

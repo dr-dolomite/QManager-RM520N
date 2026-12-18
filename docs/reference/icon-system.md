@@ -1,6 +1,6 @@
 # Icon System
 
-QManager draws its glyphs from two libraries separated by a hard, tracked boundary. **Material Symbols Rounded** is scoped to the sidebar navigation, the dashboard route, the two pre-auth routes `/` and `/login/`, and the **entire `/cellular/` route family** (index plus all 17 sub-routes); **lucide-react** covers every other route. The boundary exists because the failure it prevents is *two icon sets inside one screen*, not "Material is nicer than lucide". Before this change the dashboard carried four icon sets in a single viewport (`lucide-react`, `react-icons/md`, `react-icons/fa6`, `react-icons/tb`) sitting beside a sidebar that was already on Material Symbols. The rule that governs it is DESIGN.md's **Icon-Boundary Rule**, which replaced the retired Nav-Glyph Boundary Rule.
+QManager draws its glyphs from two libraries separated by a hard, tracked boundary. **Material Symbols Rounded** is scoped to the sidebar navigation, the dashboard route, the two pre-auth routes `/` and `/login/`, and the **entire `/cellular/` route family** (index plus all 17 sub-routes); **lucide-react** covers every other route. The boundary exists because the failure it prevents is *two icon sets inside one screen*, not "Material is nicer than lucide". Before this change the dashboard carried four icon sets in a single viewport (`lucide-react`, `react-icons/md`, `react-icons/fa6`, `react-icons/tb`) sitting beside a sidebar that was already on Material Symbols. The rule that governs it is `../../../../docs/product/DESIGN.md`'s **Icon-Boundary Rule**, which replaced the retired Nav-Glyph Boundary Rule.
 
 Material Symbols is a **self-hosted, ligature-driven icon font**, not an SVG component library. That single fact produces every gotcha on this page: the sizing behaviour, the build-time subsetting step, and the way a missing glyph fails.
 
@@ -17,7 +17,7 @@ Material Symbols is a **self-hosted, ligature-driven icon font**, not an SVG com
 | Font binding | `app/layout.tsx` (`next/font/local`, bound to a CSS variable) |
 | Regenerate the font | `bun run icons:subset` |
 | **Verify the font is not stale** | `bun run icons:check` — runs inside `bun run package` |
-| Canon | `DESIGN.md` > Components > Icons; the Icon-Boundary Rule, the Network Status Landmark Rule |
+| Canon | `../../../../docs/product/DESIGN.md` > Components > Icons; the Icon-Boundary Rule, the Network Status Landmark Rule |
 | Machine-readable copy (audit tooling reads this) | `.impeccable/design.json` |
 
 ```sh
@@ -90,7 +90,7 @@ The hazard is forward-looking. `LoginLanguagePicker` and `ModeToggle` were both 
 
 ### The two sanctioned exceptions
 
-Both live in `components/dashboard/network-status.tsx` and are covered by DESIGN.md's **Network Status Landmark Rule**: Network Status is a recognized landmark on the one glance surface, and re-glyphing it buys nothing.
+Both live in `components/dashboard/network-status.tsx` and are covered by `../../../../docs/product/DESIGN.md`'s **Network Status Landmark Rule**: Network Status is a recognized landmark on the one glance surface, and re-glyphing it buys nothing.
 
 1. **The SIM orb keeps lucide** `CardSimIcon` and `Plane`.
 2. **The RAT glyphs keep `react-icons/md`** — `MdOutline5G`, `Md4gPlusMobiledata`, `Md4gMobiledata`, `Md3gMobiledata`. These are typographic marks (the low-power leaf that used to sit here migrated to Material `energy_savings_leaf` — it is an ordinary pictogram, so the exception never covered it). They are ("5G", "4G+", "3G"), not pictograms, and Material Symbols has no equivalent.
@@ -172,7 +172,7 @@ The naive read of the `/cellular/` comp asked for **11 new glyphs and roughly +5
 | `expand_less` | The accordion chevron **rotates 180°** (`group-data-[state=open]:rotate-180`). A second glyph for the same affordance costs bytes and buys a state the transform already expresses more legibly, since the rotation animates and a swap does not |
 | `arrow_forward` | `chevron_right` was already in the subset and is what the rest of the shell uses for **in-app navigation**. An arrow reads as "leaves this app" |
 | `travel_explore` | `radar` was already present and reads better against the actual copy ("the scanner sweeps"). Nearest-neighbour glyph matching against a comp is not a reason to add one |
-| `5g` | **A typographic mark, not a pictogram.** DESIGN.md ships "5G" / "4G+" / "3G" as text or as a `Badge`, which is also why the two `react-icons/md` RAT marks survive as a named exception rather than migrating. The tile carries `cell_tower` (the radio itself) with the mark as an identity Badge beside it |
+| `5g` | **A typographic mark, not a pictogram.** `../../../../docs/product/DESIGN.md` ships "5G" / "4G+" / "3G" as text or as a `Badge`, which is also why the two `react-icons/md` RAT marks survive as a named exception rather than migrating. The tile carries `cell_tower` (the radio itself) with the mark as an identity Badge beside it |
 
 The general test, in order: **is it already in the subset under a different name; does an existing transform or text treatment express it; is it a mark rather than a pictogram.** Only a "no" to all three earns a glyph. The `/cellular/` sub-route pass reused this test and turned 11 naively-requested glyphs into 6, roughly the same 2:1 ratio the index pass produced:
 
@@ -237,7 +237,7 @@ Two cheap, repeatable checks, worth reusing at the next boundary move rather tha
 
 ## Dashboard glyph decisions worth keeping
 
-These shipped alongside the icon retarget and are documented in full in `DESIGN.md`; they are summarized here because they are what a reader of this file will be looking at.
+These shipped alongside the icon retarget and are documented in full in `../../../../docs/product/DESIGN.md`; they are summarized here because they are what a reader of this file will be looking at.
 
 ### Service ring state table (`network-status.tsx`)
 
@@ -286,7 +286,7 @@ solid fill, so every rung shares a footprint and the ladder scans as a meter.
 
 > ⚠️ WARNING: `nr` and `lte` are **identity** roles, not status roles. An identity fill says "this is the NR card", never "this is fine". The five status roles (`success`, `warning`, `destructive`, `info`, `muted`) remain the only correct choice for a status indicator.
 
-The rule that generalises, DESIGN.md's **Identity-Chip Rule**: *where a chip carries identity, the quality it also reports must be encoded somewhere non-chromatic.* Here that is the bar count, a five-step monotonic ladder legible in greyscale and under deuteranopia. It is a stronger channel than the fill ever was, since `success-container` and `warning-container` measure 1.03:1 apart.
+The rule that generalises, `../../../../docs/product/DESIGN.md`'s **Identity-Chip Rule**: *where a chip carries identity, the quality it also reports must be encoded somewhere non-chromatic.* Here that is the bar count, a five-step monotonic ladder legible in greyscale and under deuteranopia. It is a stronger channel than the fill ever was, since `success-container` and `warning-container` measure 1.03:1 apart.
 
 ### Metric rows: 13px, tints, and the `sr-only` word
 
@@ -332,8 +332,8 @@ Ghost at rest, `bg-surface-container` while its menu is open (`data-[state=open]
 
 ## Related
 
-- `DESIGN.md` > Components > Icons, Status chips, Service rings; Typography > Hierarchy
-- `.impeccable/design.json` — the machine-readable copy the design-audit tooling reads. **Keep it in step with `DESIGN.md` in the same change**, or the audit will flag correct code.
+- `../../../../docs/product/DESIGN.md` > Components > Icons, Status chips, Service rings; Typography > Hierarchy
+- `.impeccable/design.json` — the machine-readable copy the design-audit tooling reads. **Keep it in step with `../../../../docs/product/DESIGN.md` in the same change**, or the audit will flag correct code.
 - `docs/reference/recent-activities.md` — the dashboard event feed, whose glyphs moved to Material in the same pass
 - `docs/reference/carrier-aggregation.md` — the CA strip, also on the dashboard route
 - `docs/reference/overview-splash.md` — the `/` and `/login/` retarget that extended the boundary to the pre-auth routes

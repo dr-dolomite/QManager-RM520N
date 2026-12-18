@@ -96,7 +96,7 @@ re-exported so every component in the directory imports from one place.
 
 > ⚠️ WARNING: this module must **never** import from a sibling family's shape module, and
 > nothing in a sibling family may import from here. What is shared between families is the
-> *system's numbers* — the 52px pinned row, the 104px tile, the 42px pill control — and they are
+> *system's numbers* — the 52px pinned row, the 104px tile, the 40px (44px coarse) pill control — and they are
 > copied, not imported. The one deliberate cross-family import in this directory is
 > `CONDITION_TONE` from `components/cellular/condition-screen.tsx`, which is a **tone map**, not
 > geometry, and is the product-wide condition palette.
@@ -432,8 +432,9 @@ Four orphaned `language.*` leaves were removed from all five packs in the same p
 (`active`, `select_prompt`, `page_title`, `page_description`). `language.label` and
 `language.switch_aria` are still consumed and were kept.
 
-> ℹ️ NOTE: `bun run i18n:check` cannot see an *unused* key — nothing would ever have flagged
-> those four. They were found by grepping consumers. The gate after this change reports 0 errors
+> ℹ️ NOTE: `bun run i18n:check` exits 1 on a missing key, but it only compares the packs with each
+> other, so it cannot see a hardcoded literal in a component. It cannot see an *unused* key either —
+> nothing would ever have flagged those four. They were found by grepping consumers. The gate after this change reports 0 errors
 > and 26 warnings (the pre-existing passthrough baseline), with every locale at 3741/3741.
 
 > ⚠️ WARNING: the locale packs are **CRLF**. A `JSON.parse` → `JSON.stringify` round-trip

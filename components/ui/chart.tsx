@@ -1,3 +1,5 @@
+// Chart container and tooltip helpers over Recharts, with theme-aware colour variables.
+
 "use client"
 
 import * as React from "react"
@@ -173,7 +175,7 @@ function ChartTooltipContent({
   return (
     <div
       className={cn(
-        "border-border/50 bg-background grid min-w-[8rem] items-start gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs shadow-xl",
+        "border-border/50 bg-background grid min-w-[8rem] items-start gap-1.5 rounded-field border px-2.5 py-1.5 text-xs shadow-xl",
         className
       )}
     >

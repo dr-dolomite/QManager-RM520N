@@ -1,3 +1,15 @@
+// =============================================================================
+// SmsSettingsDialog — the SMS inbox's two device settings, opened from the header menu
+// =============================================================================
+// 1. Provider number (the SMS service center): optional "+", then 3 to 20 digits, the
+//    backend's own rule, checked here first so a typo never costs a round trip.
+// 2. Message storage (modem or SIM): routes NEW messages only; the inbox keeps reading both.
+//    A filling store earns a chip (warning at 90%, destructive when full); an unreadable SIM
+//    store disables that option unless it is already the saved choice.
+// Dialogs are exempt from the Card-Foot Apply Rule, so each section keeps its own Save. The
+// body mounts with the dialog content, so the storage read happens only when it opens.
+// =============================================================================
+
 "use client";
 
 import React, { useId, useState } from "react";
@@ -29,24 +41,6 @@ import {
 } from "@/hooks/use-sms-storage";
 import { resolveErrorMessage } from "@/lib/i18n/resolve-error";
 import type { SmscConfig } from "@/types/sms";
-
-// =============================================================================
-// SmsSettingsDialog — the SMS inbox's two device settings, opened from the
-// header menu
-// =============================================================================
-// 1. Provider number (the SMS service center): the carrier number that routes
-//    outgoing messages. Optional "+", then 3 to 20 digits — the same rule the
-//    backend enforces, checked here first so a typo never costs a round trip.
-// 2. Message storage: where NEW messages are saved (modem or SIM). The choice
-//    only routes new messages; the inbox keeps reading both, so nothing moves
-//    when it changes. A storage that is filling up earns a chip (warning at
-//    90%, destructive when full); a SIM store that can't be read disables the
-//    SIM option unless it is already the saved choice.
-//
-// Dialogs are exempt from the Card-Foot Apply Rule, so each section keeps its
-// own Save. The body mounts with the dialog content, so the storage read only
-// happens when the dialog is opened.
-// =============================================================================
 
 const NEARLY_FULL = 0.9;
 /** An optional leading "+", then 3 to 20 digits and nothing else. */
@@ -223,13 +217,13 @@ function StorageSection() {
     return (
       <section className="grid gap-4" aria-busy="true">
         {heading}
-        <Skeleton className="h-[2.625rem] w-44 rounded-pill" />
+        <Skeleton className="h-10 pointer-coarse:h-11 w-44 rounded-pill" />
         <div className="grid gap-2">
           <Skeleton className="h-5 w-full" />
           <Skeleton className="h-5 w-full" />
         </div>
         <div className="flex justify-end">
-          <Skeleton className="h-[2.625rem] w-32 rounded-pill" />
+          <Skeleton className="h-10 pointer-coarse:h-11 w-32 rounded-pill" />
         </div>
       </section>
     );

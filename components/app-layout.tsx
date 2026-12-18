@@ -1,5 +1,7 @@
 "use client";
 
+// App shell: sidebar, breadcrumb header, status banners and the logged-in gate.
+
 import React from "react";
 import { usePathname } from "next/navigation";
 import { motion } from "motion/react";
@@ -22,6 +24,7 @@ import {
 
 import { Separator } from "@/components/ui/separator";
 import { AppSidebar, NAV_GROUPS } from "@/components/app-sidebar";
+import { ChristmasGreeting } from "@/components/holiday/christmas-greeting";
 import { resolveNavCrumbs } from "@/lib/nav-tree";
 import { SimSwapBanner } from "@/components/monitoring/watchdog/sim-swap-banner";
 import { isLoggedIn } from "@/hooks/use-auth";
@@ -75,9 +78,8 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                       {index > 0 && (
                         <BreadcrumbSeparator className="hidden desktop:block" />
                       )}
-                      {/* Below desktop only the page itself shows. Group and
-                          parent crumbs have no page of their own, so they are
-                          text, not links. */}
+                      {/* Below desktop only the page itself shows. Group and parent crumbs have
+                          no page of their own, so they are text, not links. */}
                       <BreadcrumbItem
                         className={isCurrent ? "" : "hidden desktop:inline-flex"}
                       >
@@ -101,9 +103,8 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           id="main-content"
           key={pathname}
           className="px-2 lg:px-6 py-4"
-          // Motion Study spec 1: route content rises 10px and fades, on the
-          // Material standard curve. Enter only, no exit — the outgoing page is
-          // already gone, and animating it out would delay the incoming one.
+          // Motion Study spec 1: route content rises 10px and fades in. Enter only;
+          // an exit would delay the incoming page.
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: DUR.standard, ease: EASE_STANDARD }}
@@ -111,6 +112,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           {children}
         </motion.div>
       </SidebarInset>
+      <ChristmasGreeting />
     </SidebarProvider>
   );
 }

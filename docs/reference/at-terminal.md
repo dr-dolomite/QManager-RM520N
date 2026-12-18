@@ -204,7 +204,7 @@ the entry verbatim, in `ATCommandPreset` rather than `ATCommandDefault`.
 The command preview beside each label is now an outline `Tag variant="neutral"`
 (`POPOVER.PREVIEW`), not a plain `span` — the command string is metadata (an
 identifier the preset carries), which is exactly the case `Tag` exists for
-(DESIGN.md's Two-Form Rule: identity and metadata are never a `Badge`).
+(`../../../../docs/product/DESIGN.md`'s Two-Form Rule: identity and metadata are never a `Badge`).
 
 The Manage Custom Commands dialog is unchanged in behaviour from before this pass:
 built-ins are not editable or removable, only custom presets are; adding one
@@ -313,16 +313,16 @@ hundred-row scrollback on hairlines where it would not on a stack of a hundred
 individually-padded tonal pills. `shapes.ts`'s own header comment states this
 explicitly as the one place this module's grammar diverges from its siblings'.
 
-Four new geometry numbers this route adds, none borrowed from a sibling: a 42px
-prompt field (`PROMPT_HEIGHT`, a 10px field shell), a 36px header action, a 32px confirmation-gate
+Four new geometry numbers this route adds, none borrowed from a sibling: a 40px
+(44px coarse) prompt field (`PROMPT_HEIGHT`, a field shell), a 36px header action, a 32px confirmation-gate
 disc, and a 28px per-row copy button.
 
 The prompt bar's fill (`PROMPT.ROOT`) is `surface-container` — one step above the
 card's own `surface` — following the Field-Step Rule. The bar is a SHELL: a plain
 `div` carries the fill and the focus ring, and the raw `<input>` inside it
 (`PROMPT.INPUT`) is `bg-transparent` with no border. The Manage dialog's two
-fields are ordinary `Input`s and take their 42px height and fill from the
-primitive.
+fields are ordinary `Input`s and take their 40px height (44px on a coarse pointer) and
+fill from the primitive.
 
 ---
 

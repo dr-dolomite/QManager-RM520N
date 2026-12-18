@@ -213,7 +213,7 @@ mod tests {
 
     #[test]
     fn settings_decode_the_rm520n_ipv4_capture() {
-        // 2026-10-29, serial 61368cd2, IPv4 client bound to mux 1. AT+CGCONTRDP:
+        // 2026-10-29, serial <rm520n-unit>, IPv4 client bound to mux 1. AT+CGCONTRDP:
         // 10.110.187.26, DNS 10.151.151.44 / .48; `ip route`: gw .25, /30.
         let tlvs: Vec<Tlv> = [
             (0x10, "70726f66696c6531"),

@@ -23,8 +23,8 @@ import { resolveSmsIdentity, type SmsIdentity } from "./sms-identity";
 
 /** Outer frame of one thread row: padding, radius and the 12px column gap. */
 export const THREAD_ROW_FRAME = "flex items-start gap-3 rounded-tile p-3";
-/** The identity disc. 40px on desktop, 42px once the list is the whole pane. */
-export const THREAD_DISC_SIZE = "size-10 @sm/list:size-[2.625rem]";
+/** The identity disc, 40px at every list width. */
+export const THREAD_DISC_SIZE = "size-10";
 /** Vertical rhythm between rows. */
 export const THREAD_LIST_GAP = "gap-0.5";
 

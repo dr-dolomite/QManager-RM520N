@@ -465,8 +465,8 @@ export const SKELETON = {
     TITLE: `${LINE.LABEL} w-44`,
     DESC: `${LINE.DETAIL} w-72 max-w-full`,
   },
-  /** The header's action pills. Absent, the head jumps by 42px plus its gap. */
-  ACTION: "h-[2.625rem] w-36 rounded-pill",
+  /** The header's action pills. Absent, the head jumps by a control height plus its gap. */
+  ACTION: "h-10 pointer-coarse:h-11 w-36 rounded-pill",
 } as const;
 
 /** How often the band's "N ago" captions re-read the clock, in milliseconds. */

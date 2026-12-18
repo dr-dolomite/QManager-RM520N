@@ -1,3 +1,5 @@
+// Icon button that reveals its label on hover or focus.
+
 "use client";
 
 import type { ComponentProps } from "react";
@@ -50,7 +52,7 @@ export function RevealButton({
         onClick?.(event);
       }}
       className={cn(
-        "group/reveal h-[2.625rem] gap-0 px-3 data-[blocked]:cursor-not-allowed data-[blocked]:opacity-55",
+        "group/reveal h-10 pointer-coarse:h-11 gap-0 px-3 data-[blocked]:cursor-not-allowed data-[blocked]:opacity-55",
         className,
       )}
       {...props}

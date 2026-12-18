@@ -79,14 +79,14 @@ export const STATUS = {
   BLURB: `text-on-surface-variant text-[0.8125rem] ${STATUS_LINE.BLURB} text-pretty`,
 } as const;
 
-const FIG_PILL_H = "h-[2.625rem]";
+const FIG_PILL_H = "h-10";
 const FIG_KEY_LH = "leading-5 @[48rem]/card:leading-[0.875rem]";
 const FIG_VALUE_LH = "leading-5 @[48rem]/card:leading-[1.625rem]";
 
 /** Below a 48rem card each figure is a receipt pill (Cellular Information's row); above it, a stacked figure. */
 export const FIGS = {
   COUNT: 5,
-  ROOT: "grid flex-[1_1_100%] grid-cols-1 gap-[0.3125rem] @[48rem]/card:flex @[48rem]/card:flex-wrap @[48rem]/card:justify-between @[48rem]/card:gap-x-7 @[48rem]/card:gap-y-3 @5xl/card:flex-[0_1_auto]",
+  ROOT: "grid flex-[1_1_100%] grid-cols-1 gap-1 @[48rem]/card:flex @[48rem]/card:flex-wrap @[48rem]/card:justify-between @[48rem]/card:gap-x-7 @[48rem]/card:gap-y-3 @5xl/card:flex-[0_1_auto]",
   FIG: `flex ${FIG_PILL_H} min-w-0 items-center justify-between gap-4 rounded-pill bg-surface-container px-4 @[48rem]/card:h-auto @[48rem]/card:flex-col @[48rem]/card:items-start @[48rem]/card:justify-start @[48rem]/card:gap-0.5 @[48rem]/card:min-w-max @[48rem]/card:rounded-none @[48rem]/card:bg-transparent @[48rem]/card:px-0`,
   KEY: `text-on-surface-variant min-w-0 truncate text-[0.8125rem] ${FIG_KEY_LH} font-semibold @[48rem]/card:text-[0.6875rem] @[48rem]/card:tracking-[0.06em] @[48rem]/card:uppercase`,
   VALUE: `inline-flex flex-none items-center gap-1.5 text-[0.8125rem] ${FIG_VALUE_LH} font-semibold whitespace-nowrap tabular-nums @[48rem]/card:text-lg @[48rem]/card:font-bold @[48rem]/card:tracking-[-0.01em]`,
@@ -112,9 +112,9 @@ export const CONDITION = {
 // The settings card
 // -----------------------------------------------------------------------------
 
-const ROW_MIN_H = "min-h-[2.625rem]";
-/** A SegmentedField track: 34px segments in a 4px-padded pill. */
-const PILL_H = "h-[2.625rem]";
+const ROW_MIN_H = "min-h-10 pointer-coarse:min-h-11";
+/** A SegmentedField track: 32px segments in a 4px-padded pill. */
+const PILL_H = "h-10 pointer-coarse:h-11";
 const KEY_LH = "leading-5";
 
 /** Two groups side by side from a 56rem card, stacked below it. */
@@ -143,19 +143,19 @@ export const SETTING = {
 export const MODE_NOTE = {
   ROOT: "flex items-start gap-2 rounded-field text-[0.78125rem] leading-[1.5] text-pretty transition-[background-color,color] duration-[var(--duration-standard)] ease-[var(--ease-standard)] motion-reduce:transition-none",
   REST: "text-on-surface-variant",
-  DIRTY: "bg-destructive-container text-on-destructive-container px-3.5 py-[0.5625rem] font-medium",
+  DIRTY: "bg-destructive-container text-on-destructive-container px-3.5 py-2 font-medium",
   GLYPH: "mt-0.5 size-3.5 flex-none",
   GLYPH_REST: "text-warning-on-surface",
 } as const;
 
-/** The manual MAC entry: 42px, machine voice, on `fieldVariants`. */
+/** The manual MAC entry: 40px, machine voice, on `fieldVariants`. */
 export const MAC_FIELD = {
   WRAP: "flex w-60 max-w-full flex-col items-end gap-1.5",
   INPUT: `${PILL_H} px-3.5 font-mono text-[0.84375rem] font-medium uppercase placeholder:font-sans placeholder:normal-case`,
   ERROR: "text-destructive-on-surface text-right text-xs leading-[1.5]",
 } as const;
 
-/** The connected-device picker; scanning, empty and failed share the control's 42px lane. */
+/** The connected-device picker; scanning, empty and failed share the control's 40px lane. */
 export const DEVICE_PICK = {
   /** The animated slot owns the width, so `max-w-full` resolves against the row. */
   SLOT: "w-[22rem] max-w-full",
@@ -165,7 +165,7 @@ export const DEVICE_PICK = {
   ITEM: "flex w-full min-w-0 items-center justify-between gap-3",
   ITEM_NAME: "min-w-0 truncate",
   ITEM_MAC: "text-on-surface-variant flex-none font-mono text-xs",
-  RESCAN: `${PILL_H} w-[2.625rem] flex-none rounded-pill`,
+  RESCAN: "h-10 w-10 pointer-coarse:h-11 pointer-coarse:w-11 flex-none rounded-pill",
   NOTE: `${ROW_MIN_H} text-on-surface-variant flex w-full items-center justify-end gap-2 text-right text-[0.8125rem] text-pretty`,
   NOTE_ERROR: "text-destructive-on-surface",
   LINKS: "flex flex-wrap items-center justify-end gap-x-4 gap-y-1",

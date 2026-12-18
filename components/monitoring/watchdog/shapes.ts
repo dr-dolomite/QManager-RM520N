@@ -1,8 +1,8 @@
-import type { BadgeVariant } from "@/components/ui/badge";
-
 // Watchdog — the /monitoring/watchdog family's geometry and tone contract.
 // Skeletons import the same constants the loaded views do (Skeleton-Mirror).
 // Geometry is RESTATED from its sibling /monitoring families, never imported.
+
+import type { BadgeVariant } from "@/components/ui/badge";
 
 // -----------------------------------------------------------------------------
 // Page shell
@@ -11,7 +11,6 @@ import type { BadgeVariant } from "@/components/ui/badge";
 /** The route wrapper. Container queries key off `@container/main`. */
 export const PAGE_ROOT = "@container/main flex flex-col gap-5 px-4 pb-6 lg:px-6";
 
-/** The lucide glyph inside a pill. */
 export const PILL_GLYPH = "size-4";
 
 /** The rest tone for a ghost pill in the page header. */
@@ -192,7 +191,7 @@ export const RUNG = {
 // Fields
 // -----------------------------------------------------------------------------
 
-const FIELD_HEIGHT = "h-[2.625rem]";
+const FIELD_HEIGHT = "h-10 pointer-coarse:h-11";
 
 /** A compact number with its unit inside the field (InputGroup). */
 export const NUM_FIELD = {
@@ -212,7 +211,7 @@ export const NUM_FIELD = {
 export const DETECT = {
   BODY: "flex flex-1 flex-col gap-3.5",
   ROWS: "flex flex-col gap-1.5",
-  ROW: "flex min-h-[2.625rem] flex-wrap items-center justify-between gap-x-4 gap-y-2",
+  ROW: "flex min-h-10 pointer-coarse:min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2",
   KEY: "text-sm font-medium",
   /** A key with a one-line caption under it (the switch rows). */
   KEY_STACK: "flex min-w-0 flex-[1_1_12rem] flex-col gap-0.5",
@@ -243,10 +242,8 @@ export const TIMELINE = {
 /** One day's block of rows. 6px apart, no hairline rules. */
 export const LOG = "flex flex-col gap-1.5";
 
-/** The stack of day blocks. */
 export const LOG_STACK = "flex flex-col gap-3";
 
-/** The header link to the full Network Events log. */
 export const LOG_LINK =
   "text-primary-on-surface hover:bg-surface-container dark:hover:bg-surface-container h-9 gap-1 pr-2.5 pl-3.5 text-[0.8125rem]";
 
@@ -362,5 +359,5 @@ export const SKELETON = {
   ROW: `${ROW_HEIGHT} rounded-tile`,
   FIELD: `${FIELD_HEIGHT} rounded-field`,
   /** A `size="action"` Button or a SegmentedField track. */
-  PILL: "h-[2.625rem] rounded-pill",
+  PILL: "h-10 pointer-coarse:h-11 rounded-pill",
 } as const;

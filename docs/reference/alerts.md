@@ -1,6 +1,6 @@
 # Centralized Alerts
 
-> **Applies to:** RM520N-GL (SDX65) · verified 2026-08; the 2026-10-12 backend fixes were run on RM520N-GL `61368cd2`; of the later Discord spool change, only the shell enqueue side has run there (the daemon's drain and connect retry have not)
+> **Applies to:** RM520N-GL (SDX65) · verified 2026-08; the 2026-10-12 backend fixes were run on RM520N-GL `<rm520n-unit>`; of the later Discord spool change, only the shell enqueue side has run there (the daemon's drain and connect retry have not)
 > **RG501Q-EU (SDX55):** unverified — see [`platform-matrix.md`](./platform-matrix.md)
 
 The Alerts subsystem consolidates the three previously-independent notification channels — **SMS**, **Email**, and **Discord** — behind ONE page, ONE CGI endpoint, and ONE backend state machine. It exists to answer a single question every poll cycle: *"the internet just went down / came back / the device just rebooted — which enabled, routed, and physically-capable channel(s) should fire?"* Before this rework each channel carried its own downtime timer, its own threshold, and (for Discord) its own autonomous Go-side timer — three clocks that could drift apart and double-send. Now a single monotonic timer in `alert_engine.sh` drives all dispatch, and each channel library (`email_alerts.sh`, `sms_alerts.sh`, `discord_alerts.sh`) is reduced to a pure *transport* that only knows how to SEND, never *when*.
@@ -286,7 +286,7 @@ There is **one wait** for every channel: `alert_after_min`, resolved by `cq_aler
 - **`connection_restored`** — SMS, email and Discord (routing permitting). Each fires at restore iff the TOTAL outage reached the same wait.
 - **Degraded links never reach a channel.** `high_latency` / `high_packet_loss` are Network Events only.
 
-Measured on RM520N-GL `61368cd2` (`/tmp` copies, faked clock, dispatch stubbed): a simulated 2-minute outage logged `internet_lost` + `internet_restored` and sent nothing (under the 5-minute default); a 10-minute outage sent the SMS at 5 min and `connection_restored` on all three channels.
+Measured on RM520N-GL `<rm520n-unit>` (`/tmp` copies, faked clock, dispatch stubbed): a simulated 2-minute outage logged `internet_lost` + `internet_restored` and sent nothing (under the 5-minute default); a 10-minute outage sent the SMS at 5 min and `connection_restored` on all three channels.
 
 Durations in message text are formatted from the monotonic elapsed seconds (`_ae_format_duration` → e.g. `"1h 4m 12s"`).
 
@@ -455,7 +455,7 @@ One JSON file per DM. `qmanager_setup` seeds the directory `root:root` mode **17
 Payload, built with `jq -n --arg` (defaults when the argument is omitted: `trigger` = `alert`, `recipient` = `discord`):
 
 ```json
-{ "message": "[QManager] ...", "trigger": "connection_restored", "recipient": "discord:123456789012345678" }
+{ "message": "[QManager] ...", "trigger": "connection_restored", "recipient": "discord:<owner id>" }
 ```
 
 The engine passes its event key and `discord:<owner id>`; the CGI test passes `test` and the same recipient. On return 1 the caller logs its own `failed` row (`_ae_log_discord_failed`, or the CGI's test-failure row), since nothing else will.

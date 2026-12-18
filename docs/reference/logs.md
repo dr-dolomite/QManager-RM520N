@@ -291,7 +291,7 @@ each chip renders its live count from `levelCounts()`. Counts are hidden while l
 the unreadable state, where they would be zeros pretending to be measurements.
 
 **Row 2 — the rest.** Search field (400 ms debounce), component `Select`, line-budget `Select`,
-archived `Switch`, all on the family's 42px `FIELD` grammar with pill radius.
+archived `Switch`, all on the family's 40px (44px coarse) `FIELD` grammar with pill radius.
 
 > ⚠️ WARNING: the coarse-pointer height bump on the two `Select` triggers is written
 > `pointer-coarse:h-11!` with the important marker **inside** the exported constant. Two traps

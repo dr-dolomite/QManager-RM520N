@@ -1,15 +1,14 @@
 "use client";
 
+// Client-side auth for the web UI: login and first-time setup against the auth CGI endpoints,
+// the lockout state they report, and the logout and password helpers the menus use.
+
 import { useCallback, useEffect, useState } from "react";
 
 const CHECK_ENDPOINT = "/cgi-bin/quecmanager/auth/check.sh";
 const LOGIN_ENDPOINT = "/cgi-bin/quecmanager/auth/login.sh";
 const LOGOUT_ENDPOINT = "/cgi-bin/quecmanager/auth/logout.sh";
 const PASSWORD_ENDPOINT = "/cgi-bin/quecmanager/auth/password.sh";
-
-// ---------------------------------------------------------------------------
-// Cookie helpers
-// ---------------------------------------------------------------------------
 
 export function isLoggedIn(): boolean {
   if (typeof document === "undefined") return false;
@@ -19,10 +18,6 @@ export function isLoggedIn(): boolean {
 function clearIndicatorCookie() {
   document.cookie = "qm_logged_in=; Path=/; Max-Age=0";
 }
-
-// ---------------------------------------------------------------------------
-// Hook for login page (setup detection + login/setup actions)
-// ---------------------------------------------------------------------------
 
 export type LoginStatus = "loading" | "ready" | "setup_required";
 
@@ -48,7 +43,7 @@ export interface LoginResult {
    * Free attempts left before the ladder engages. Present on both
    * "invalid_password" and "rate_limited".
    *
-   * NOTE: this reaches 0 while the form is still USABLE — once a user is on
+   * NOTE: this reaches 0 while the form is still USABLE: once a user is on
    * the lockout ladder, the backend's count stays at the maximum until either
    * a successful login or an hour of quiet. Zero here means "the next wrong
    * password re-locks immediately", not "you cannot try". Callers must not
@@ -81,14 +76,12 @@ export function useLogin() {
   const [lockout, setLockout] = useState<LockoutState>(NO_LOCKOUT);
 
   useEffect(() => {
-    // If already logged in, redirect to dashboard
     if (isLoggedIn()) {
       window.location.href = "/dashboard/";
       return;
     }
 
-    // Check if first-time setup is needed. `no-store` matters here: the
-    // response now carries live lockout state, and a cached copy would show an
+    // `no-store`: the response carries live lockout state, and a cached copy would show an
     // enabled button during a lockout the server is still enforcing.
     fetch(CHECK_ENDPOINT, { cache: "no-store" })
       .then((r) => r.json())
@@ -130,7 +123,7 @@ export function useLogin() {
         const data = await resp.json();
 
         if (data.success) {
-          // Cookie is set by the backend — just redirect
+          // Cookie is set by the backend: just redirect
           window.location.href = "/dashboard/";
           return { success: true };
         }
@@ -161,9 +154,8 @@ export function useLogin() {
           setLockout((prev) => ({ ...prev, attemptsRemaining }));
         }
 
-        // The sentinel is preserved in `error` rather than being overwritten
-        // by `detail`. Collapsing the two used to make "rate_limited"
-        // indistinguishable from any other failure at the call site.
+        // Keep the sentinel in `error`, not `detail`, so callers can tell "rate_limited"
+        // from any other failure.
         return {
           success: false,
           error: "invalid_password",
@@ -181,13 +173,14 @@ export function useLogin() {
     async (
       password: string,
       confirm: string,
-      enforceStrong: boolean = true
+      enforceStrong: boolean = true,
+      setupCode: string = ""
     ): Promise<{ success: boolean; error?: string }> => {
       try {
         const resp = await fetch(LOGIN_ENDPOINT, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ password, confirm, enforce_strong: enforceStrong }),
+          body: JSON.stringify({ password, confirm, setup_code: setupCode, enforce_strong: enforceStrong }),
         });
         const data = await resp.json();
 
@@ -210,25 +203,23 @@ export function useLogin() {
   return { status, login, setup, lockout };
 }
 
-// ---------------------------------------------------------------------------
-// Standalone setup (used by onboarding wizard — does NOT redirect on success)
-// ---------------------------------------------------------------------------
-
 /**
  * Creates the initial password and session without redirecting.
  * Used by the onboarding wizard so it can advance steps instead of
- * immediately sending the user to the dashboard.
+ * immediately sending the user to the dashboard. `setupCode` is the one-time
+ * code from `qmanager_setup_code`; the backend refuses setup without it.
  */
 export async function setupPassword(
   password: string,
   confirm: string,
-  enforceStrong: boolean = true
+  enforceStrong: boolean = true,
+  setupCode: string = ""
 ): Promise<{ success: boolean; error?: string; detail?: string; sshSynced?: boolean }> {
   try {
     const resp = await fetch(LOGIN_ENDPOINT, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password, confirm, enforce_strong: enforceStrong }),
+      body: JSON.stringify({ password, confirm, setup_code: setupCode, enforce_strong: enforceStrong }),
     });
     const data = await resp.json();
 
@@ -244,15 +235,11 @@ export async function setupPassword(
   }
 }
 
-// ---------------------------------------------------------------------------
-// Actions (used by sidebar menu / change password dialog)
-// ---------------------------------------------------------------------------
-
 export async function logout(): Promise<void> {
   try {
     await fetch(LOGOUT_ENDPOINT, { method: "POST" });
   } catch {
-    // Ignore network errors on logout
+    // The cookie is cleared below even when the request fails.
   } finally {
     clearIndicatorCookie();
     window.location.href = "/";

@@ -9,7 +9,7 @@ from qmanager_installer.core.transport.base import Result, TransportCancelled
 
 SHA = "a" * 64
 VERSION_FILE = "Project Name: RM520N-GL\n"
-CMDLINE = "androidboot.serialno=61368cd2 ro"
+CMDLINE = "androidboot.serialno=0000a0a0 ro"
 
 
 class FakeTransport:

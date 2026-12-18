@@ -1,9 +1,11 @@
 # QMI probe (`native/qmi_probe`)
 
-> **Applies to:** RM520N-GL (SDX65) · verified 2026-10-26 / WMS 2026-10-27 on serial 61368cd2, firmware RM520NGLAAR03A03M4G
-> **RG501Q-EU (SDX55):** run read-only 2026-10-28 on serial b7e3d6f1, firmware RG501QEUAAR12A11M4G_04.202 (scan, `.orchestra/runs/2026-10-28-rg501q-port-scan.md` §1). The read requests below answer the same (NAS, DMS, UIM and WMS also as `www-data`), except: NAS 0x005A Tx/Rx **works** for LTE there (per-chain TLVs 0x10–0x16; NR gives `0x005D`), DMS rejects 0x001E with `0x005E`, and WMS 0x0036 reports ME **127** (not 255) / SM 35. WMS writes and an incoming-message indication were not run
+> **Applies to:** RM520N-GL (SDX65) · verified 2026-10-26 / WMS 2026-10-27 on serial `<rm520n-unit>`, firmware RM520NGLAAR03A03M4G
+> **RG501Q-EU (SDX55):** run read-only 2026-10-28 on serial `<rg501q-unit>`, firmware RG501QEUAAR12A11M4G_04.202 (scan, run record `2026-10-28-rg501q-port-scan` (archived at tag `archive/agent-workflow-2026-12`) §1). The read requests below answer the same (NAS, DMS, UIM and WMS also as `www-data`), except: NAS 0x005A Tx/Rx **works** for LTE there (per-chain TLVs 0x10–0x16; NR gives `0x005D`), DMS rejects 0x001E with `0x005E`, and WMS 0x0036 reports ME **127** (not 255) / SM 35. WMS writes and an incoming-message indication were not run
 
 A developer tool, not shipped in the tarball. It talks QMI to the modem (QRTR node 3) over a raw `AF_QIPCRTR` socket, with no libqmi or `qmicli` (neither exists on the device). It is ported from the RM551E repo's `native/qmi_probe` and adds WMS reads and a `supported` command.
+
+On the RM520N-GL the kernel lists the QRTR protocol as `QIPCRTR` in `/proc/net/protocols`, so grep for that name. Grep for `qrtr` misses it.
 
 ## Build and run
 
@@ -13,7 +15,7 @@ cd native/qmi_probe && cargo build --release
 
 `.cargo/config.toml` defaults to `armv7-unknown-linux-musleabihf` and links statically with `rust-lld`. The output is `target/armv7-unknown-linux-musleabihf/release/qmi_probe` (~440 KB).
 
-Deploy with `scp -O` (or Posh-SSH `Set-SCPItem`) to `/tmp`. `modem_write` strips CRLF, so it cannot carry a binary. Then run it as root through `modem_exec`:
+Deploy with `scp -O` (or Posh-SSH `Set-SCPItem`) to `/tmp`. `write` is for text files, so it cannot carry a binary. Then run it as root through `exec`:
 
 - `qmi_probe json serving sig cell rf ca sysinfo syssel ids rev model opmode time card slots wds-profiles dsd-status`
 - `qmi_probe get <svc>:<msg> [tt=hex ..]`: raw request; only (service, message) pairs in `WHITELIST` are sent
@@ -26,7 +28,7 @@ Deploy with `scp -O` (or Posh-SSH `Set-SCPItem`) to `/tmp`. `modem_write` strips
 - Requests are reads, except the `--allow-config` binds and NAS 0x006C, which apply only to the probe's own socket and are released on exit.
 - Never add scans (NAS 0x0021), sets or call control to the whitelist without the user's OK.
 - Don't print SMS bodies into transcripts. Every send costs money and reaches a person: ask the user for the number and a yes first.
-- Run `pgrep`/`kill` patterns that cannot match the calling shell's own command line (use `modem_kill`).
+- Run `pgrep`/`kill` patterns that cannot match the calling shell's own command line (use `kill`).
 
 ## Results (2026-10-26)
 
@@ -47,7 +49,7 @@ Published but not exercised: LOC (GNSS needs the engine started) and NAS network
 
 ## WMS SMS results (T5.0, 2026-10-27)
 
-Findings and the T5.1 design inputs: `.orchestra/runs/2026-10-26-atd-port-T5.0.md`.
+Findings and the T5.1 design inputs: run record `2026-10-26-atd-port-T5.0` (archived at tag `archive/agent-workflow-2026-12`).
 
 | Request | Result |
 | --- | --- |
@@ -67,7 +69,7 @@ Findings and the T5.1 design inputs: `.orchestra/runs/2026-10-26-atd-port-T5.0.m
 
 ## WMS follow-up probes (T5.1, 2026-10-28)
 
-Run against the shipped `qsms` and a scratch probe build. Findings: `.orchestra/runs/2026-10-26-atd-port-T5.1.md`.
+Run against the shipped `qsms` and a scratch probe build. Findings: run record `2026-10-26-atd-port-T5.1` (archived at tag `archive/agent-workflow-2026-12`).
 
 | Request | Result |
 | --- | --- |

@@ -382,7 +382,7 @@ No `<CustomDNSServer>` field exists in the schema (`/etc/data/mobileap_cfg.xsd`)
 
 ### RM520N-GL (SDX65) — 2026-08, first ship
 
-End-to-end validation on the live RM520N-GL (SSH credentials in `.env`):
+End-to-end validation on the live RM520N-GL (through the `qm-device` tools):
 
 | Check | Result |
 |-------|--------|
@@ -398,7 +398,7 @@ End-to-end validation on the live RM520N-GL (SSH credentials in `.env`):
 
 ### RG501Q-EU (SDX55) — 2026-09-04, the `ABSENT` change
 
-Both devices ran the patched CGI from `/tmp`; the installed copy under the docroot was left untouched. Identity proven from `/proc/cmdline` — serial `b7e3d6f1`, BusyBox 1.29.3, dnsmasq 2.79.
+Both devices ran the patched CGI from `/tmp`; the installed copy under the docroot was left untouched. Identity proven from `/proc/cmdline` — serial `<rg501q-unit>`, BusyBox 1.29.3, dnsmasq 2.79.
 
 | Check | Result |
 |-------|--------|
@@ -413,7 +413,7 @@ Both devices ran the patched CGI from `/tmp`; the installed copy under the docro
 
 ### RM520N-GL (SDX65) — 2026-09-04, no regression
 
-Same patched script, serial `61368cd2`. The `GET` payload after the change is **byte-identical** to the one before it: `dnsMode:"PROXY"`, `available:true`, the same two carrier resolvers, `currentSource:"carrier"`. The `PROXY` path and the `/run/resolv.conf` read are untouched by the tri-state.
+Same patched script, serial `<rm520n-unit>`. The `GET` payload after the change is **byte-identical** to the one before it: `dnsMode:"PROXY"`, `available:true`, the same two carrier resolvers, `currentSource:"carrier"`. The `PROXY` path and the `/run/resolv.conf` read are untouched by the tri-state.
 
 ---
 

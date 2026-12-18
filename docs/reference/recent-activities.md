@@ -186,7 +186,7 @@ The wording carries no count and no em dash since the 2026-09-04 Network Events 
 
 Six changes in five minutes is well clear of a normal handoff rate and well under the ~44-per-12-minutes the live storm produced. A value returning to the one already announced is counted as a settle, not a flap.
 
-**This is the first time `band_change` and `pci_change` have ever carried `warning` severity.** The presentation layer needed no change to absorb it: `glyphOf` (`lib/event-presentation.ts:306-311`) is tone-first, so a `warning`-severity `band_change` automatically gets the amber `warning-container` and the `warning` glyph rather than the routine `swap_horiz` handoff glyph — satisfying `DESIGN.md`'s rule that two states occupying the same slot never share a glyph. Both remain **one-shot** types in `computeUnresolved`; an instability report describes a window that has closed.
+**This is the first time `band_change` and `pci_change` have ever carried `warning` severity.** The presentation layer needed no change to absorb it: `glyphOf` (`lib/event-presentation.ts:306-311`) is tone-first, so a `warning`-severity `band_change` automatically gets the amber `warning-container` and the `warning` glyph rather than the routine `swap_horiz` handoff glyph — satisfying `../../../../docs/product/DESIGN.md`'s rule that two states occupying the same slot never share a glyph. Both remain **one-shot** types in `computeUnresolved`; an instability report describes a window that has closed.
 
 > ⚠️ WARNING: the rate limit is its own latch (`_ev_flapr_<ch>`), separate from the counter. Resetting only the counter was tried and is broken: a radio oscillating every sample re-reaches 6 changes in about 18 seconds, rebuilding the exact storm the debounce exists to stop — at `warning` severity instead of `info`, which is strictly worse. The latch clears on settle, so a genuinely new episode is still reported promptly. The new test fixtures caught this before it shipped.
 
@@ -262,7 +262,7 @@ Full rules and the two sibling bugs: [tmp-file-ownership.md](tmp-file-ownership.
 
 ## The Age-Gated Tone Model
 
-This is the reference implementation of `DESIGN.md`'s **Age-Gated Tone Rule**. Two axes, independent, and confusing them is the standard failure:
+This is the reference implementation of `../../../../docs/product/DESIGN.md`'s **Age-Gated Tone Rule**. Two axes, independent, and confusing them is the standard failure:
 
 | Axis | Question | Carried by | Expires? |
 | ---- | -------- | ---------- | -------- |
@@ -461,7 +461,7 @@ The row is the Motion Guide's **recipe 04 (Alert arrival)**, not the `Recommende
 
 | Element | Class | Note |
 | ------- | ----- | ---- |
-| Row | `flex items-center gap-3 rounded-tile px-3.5 py-[11px]` | `items-center`, not `items-start`: the disc is a self-contained object, not a mark belonging to the first line. At `items-start` it reads as a bullet |
+| Row | `flex items-center gap-3 rounded-tile px-3.5 py-3` | `items-center`, not `items-start`: the disc is a self-contained object, not a mark belonging to the first line. At `items-start` it reads as a bullet |
 | Disc | `grid size-7 shrink-0 place-items-center rounded-full` + `discClass` | 16px glyph in a 28px disc holds the reference's 0.58 ratio on values the spacing scale already owns |
 | Message | `truncate text-sm leading-5 font-medium` + `messageClass` | The primary line. `truncate` is what makes `ROW_H` strictly true; without it a long message wraps and breaks the clip arithmetic |
 | Caption | `font-mono text-xs leading-4 tabular-nums` + `metaClass` | Timestamp only |
@@ -492,7 +492,7 @@ Both themes, `presentEvent` output rendered against real surfaces:
 The clip height is arithmetic, not a guess, and the constants at the top of the component show the work:
 
 ```
-ROW_H        = 60  // py-[11px] (22) + message leading-5 (20) + gap-0.5 (2) + caption leading-4 (16)
+ROW_H        = 60  // py-3 (24) + message leading-5 (20) + caption leading-4 (16), no gap between the lines
 ROW_GAP      = 8   // gap-2
 ROW_ADVANCE  = 68  // how far the history travels when a new head pushes it down
 VISIBLE_ROWS = 5   // the only number to change if the count moves again
@@ -506,9 +506,11 @@ RENDER_COUNT = 6   // VISIBLE_ROWS + 1: one row that exists only to be pushed in
 
 Line heights are pinned rather than left implicit because a clip edge computed from a ratio drifts. `leading-4` and `leading-5` are already the ramp's defaults for `text-xs` and `text-sm`, so pinning them changes nothing visually and makes the sum checkable.
 
-Type sizes stay on the documented ramp (`text-xs` / `text-sm`) rather than the 11px/13px pair. `DESIGN.md` does name both, but as surface-scoped exceptions (11px is the sidebar's uppercase section label, 13px is one of the SIM-swap banner's own steps). Spending them here would extend a scoped exception to a third surface to buy 24px of height, which is not worth a standing detector waiver.
+Type sizes stay on the documented ramp (`text-xs` / `text-sm`) rather than the 11px/13px pair. `../../../../docs/product/DESIGN.md` does name both, but as surface-scoped exceptions (11px is the sidebar's uppercase section label, 13px is one of the SIM-swap banner's own steps). Spending them here would extend a scoped exception to a third surface to buy 24px of height, which is not worth a standing detector waiver.
 
 > ℹ️ NOTE: **60px survived the recipe-04 retarget unchanged**, which is deliberate rather than lucky. The two lines swapped roles but kept their sizes, so `LIST_MAX_H`, `ROW_ADVANCE`, the clip edge and the skeleton all stayed valid and the card did not change height against its two grid siblings. Verified at 60.00px on all ten rendered tone × age combinations.
+>
+> The Rule of 4 retune moved the row from `py-[11px]` plus a 2px stack gap to `py-3` and no gap, which is still 60px. `py-3` with the old gap is 62px, and `py-3` plus `gap-1` (64px) makes `LIST_MAX_H` 352 against Device Metrics' 340px, so this card would become the trio's driver; the clip constants and the skeleton are therefore unchanged.
 
 ## Network Events Page (`/monitoring/events`)
 
@@ -621,4 +623,4 @@ No test harness — `scripts/test/` was deleted 2026-09-03. It used to hold the 
 - [connection-quality.md](connection-quality.md): the detector rules for `internet_*`, `high_latency` and `high_packet_loss`, and the thresholds they use
 - [connection-watchdog.md](connection-watchdog.md): the producer of `watchcat_recovery` and `sim_failover`
 - [carrier-aggregation.md](carrier-aggregation.md): the sibling dashboard surface whose release clock uses the same commit-after-render ref discipline
-- `DESIGN.md`: the Age-Gated Tone Rule, the Functional-Color Promise, the Saved-State Honesty Rule, and the motion canon
+- `../../../../docs/product/DESIGN.md`: the Age-Gated Tone Rule, the Functional-Color Promise, the Saved-State Honesty Rule, and the motion canon

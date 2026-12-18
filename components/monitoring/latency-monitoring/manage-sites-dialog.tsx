@@ -1,3 +1,4 @@
+// Latency Monitor's dialog for choosing which sites are probed and how often.
 "use client";
 
 import { useId, useState, type FormEvent } from "react";
@@ -203,7 +204,7 @@ function ManageForm({ seed, onSave, onDone }: ManageFormProps) {
         <Button
           type="submit"
           variant="tonal"
-          className="h-[2.625rem]"
+          className="h-10 pointer-coarse:h-11"
           disabled={sites.length >= MAX_SITES}
         >
           <PlusIcon aria-hidden />

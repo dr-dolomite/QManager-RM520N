@@ -1,3 +1,8 @@
+// Device & Units card: the writable half of /system-settings' preferences. Time & Units
+// holds the zone and the two units, committed from the foot; Tracked SIMs acts at once.
+// The always-visible clock lives on the status band; this card keeps only the failure
+// case, where the zone was saved but never reached the live clock.
+
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
@@ -80,20 +85,6 @@ import {
   TZ_NOTICE,
   VALUE_NONE,
 } from "./shapes";
-
-// =============================================================================
-// Device & Units — the writable half of /system-settings' preferences
-// =============================================================================
-// Two labelled groups. Time & Units: the zone the whole device measures time
-// against, and the two units every reading is rendered in; the zone leads
-// because it is the only one of the three with a consequence beyond display.
-// Tracked SIMs: the foot commits the units draft only; this group acts at once,
-// so it renders in every state of the units half.
-//
-// The always-visible clock readout lives on the page's status band, not here.
-// What this card keeps is the FAILURE case: the zone was saved but never
-// reached the live clock, which is a fact about this card's own write.
-// =============================================================================
 
 const K = "preferences";
 
@@ -370,7 +361,7 @@ function PreferencesForm({
                   aria-labelledby={TZ_LABEL_ID}
                   className={cn(
                     fieldVariants({ host: "container" }),
-                    "flex h-[2.625rem] items-center justify-between gap-2 px-3.5",
+                    "flex h-10 pointer-coarse:h-11 items-center justify-between gap-2 px-3.5",
                     FIELD,
                   )}
                 >

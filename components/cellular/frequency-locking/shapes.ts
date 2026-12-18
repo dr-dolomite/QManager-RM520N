@@ -1,100 +1,44 @@
+// Frequency Locking: shared geometry and tone contract (shapes, tones, skeleton mirrors),
+// modelled on tower-locking and band-locking. Strings are restated, not imported: a surface
+// takes no dependency on a sibling route's module graph.
+//
+// This surface is an allow list. The page answers, top to bottom: (1) the live strip, the
+// carriers on air each offering to join the list (a carrier in the list wears a primary
+// ring, one outside it an amber ring); (2) the two lock cards, one per AT lock parameter
+// (`lte_earfcn_lock` up to 2 channels, `nr5g_earfcn_lock` up to 32 ARFCN/SCS pairs), each with
+// its own Apply and Clear. A listed channel the radio is on shows a live dot, one it is not
+// on an amber outline.
+//
+// Five things that must not drift:
+//   1. Never render the AT command. A hand-written string cannot stay in sync with
+//      `lock.sh` (the comp's had three wrong tokens: `lte_freq_lock` does not exist, the
+//      count must equal the entry count, values join with colons). Render the modem's
+//      read-back, which also feeds the slot rows.
+//   2. There is no persistence and no timestamp. `AT+QNWCFG` has no save key (`save_ctrl` is
+//      a tower-lock feature) and no config file records when a lock was applied, so a
+//      "stored on modem" chip or a "held 3 h" readout would invent state.
+//   3. No number on the reconnect cost. "About five seconds" was borrowed from `AT+QNWLOCK`
+//      and never measured; a number in copy is a claim about the device. Say "briefly".
+//   4. Channel frequency, not band centre. `channelFrequencyLabel` computes the real
+//      downlink frequency (EARFCN 1300 is 1815.0 MHz, not B3's "1800"), so a wrong digit
+//      shows; a band-level figure would not change. Never use `lib/band-frequency.ts` here.
+//   5. The gate is one-directional and ours. `frequency/lock.sh` refuses while a tower lock
+//      is active (QManager's CGI refuses, not the modem, so never write "the modem
+//      refuses"). `tower/lock.sh` has no frequency check, so a tower lock silently wipes a
+//      live frequency lock. Hence `lockPosture`'s `blocked` state, and rows and tiles drawn
+//      from read-back.
+//
+// The tonal ramp has four steps: `globals.css` defines `surface`, `surface-container` and
+// `surface-container-high` only (no `-low`, no `-highest`, and the outline token is
+// `outline`). Tailwind drops an unknown token silently, so an invented step renders as a
+// transparent panel. Nesting, outermost first: background (page), surface (a section
+// card, the hero), surface-container (a panel inside one), surface-container-high (a tile
+// inside a panel).
+
 import type { BadgeVariant } from "@/components/ui/badge";
 import type { MaterialSymbolName } from "@/components/ui/material-symbol";
 import { formatFrequency, getDLFrequency } from "@/lib/earfcn";
 
-// =============================================================================
-// Frequency Locking — shared geometry and tone contract
-// =============================================================================
-// The single source of truth for this surface's shapes, tones and skeleton
-// mirrors. Modelled on `components/cellular/tower-locking/shapes.ts` and
-// `components/cellular/band-locking/shapes.ts`, for the same reason both of
-// those exist: the incumbent frequency-locking code restated its card shell in
-// two mirrored files that had drifted apart, declared its skeleton geometry in a
-// different branch from its loaded geometry, and carried no status chip at all.
-//
-// RESTATED, NOT IMPORTED. Several strings here are byte-identical to the
-// tower-locking contract's. That is the house convention rather than an
-// oversight — a surface takes no dependency on a sibling route's module graph,
-// so tower locking can be re-shaped without silently re-shaping this page.
-//
-// -----------------------------------------------------------------------------
-// WHAT THIS SURFACE IS
-// -----------------------------------------------------------------------------
-// An ALLOW LIST, not a pair of switches. The page answers three questions in
-// order, top to bottom:
-//
-//   1. THE LIVE STRIP — what is the radio on right now, and is it inside the
-//      list? The carriers currently on air, each offering to join the list; a
-//      carrier inside the list wears a primary ring, one outside it an amber ring.
-//   2. THE TWO LOCK CARDS — the lists themselves. One per AT lock parameter
-//      (`AT+QNWCFG="lte_earfcn_lock"`, `="nr5g_earfcn_lock"`). LTE takes up to
-//      2 channels, NR up to 32 (ARFCN, SCS) pairs. Each owns its own Apply and
-//      Clear; a listed channel the radio is on shows a live dot, one it is not
-//      on an amber outline.
-//
-// -----------------------------------------------------------------------------
-// FIVE THINGS THAT MUST NOT DRIFT (each cost a recon round to establish)
-// -----------------------------------------------------------------------------
-//
-// 1. NEVER RENDER THE AT COMMAND. The design comp this page was built from
-//    printed `AT+QNWCFG="lte_freq_lock",1,1300,3350` in a bar under the cards. Every
-//    token of that is wrong: the key is `lte_earfcn_lock` (`lte_freq_lock` does
-//    not exist on this modem and returns ERROR), the count must equal the entry
-//    count, and `lock.sh:93` joins values with COLONS, not commas. A
-//    hand-written AT string in JSX cannot stay in sync with `lock.sh` — which is
-//    exactly how the comp ended up with three wrong ones. Render the modem's
-//    READ-BACK instead: what it answered, not what we asked. The bar is gone;
-//    the same rule now covers the slot rows, which come from the read-back.
-//
-// 2. THERE IS NO PERSISTENCE, AND NO TIMESTAMP. `AT+QNWCFG` has no save/persist
-//    key at all — the full 90-key enumeration was captured live and there is
-//    none. (`save_ctrl` is a TOWER-lock feature.) Frequency locking also has no
-//    config file, so nothing anywhere knows when a lock was applied. Any "stored
-//    on modem" chip or "held 3 h 06 min" readout would be inventing state this
-//    feature does not have. The hook's own header comment claiming `save_ctrl`
-//    persistence is wrong and is corrected in this change.
-//
-// 3. NO NUMBER ON THE RECONNECT COST. The comp said "about five seconds"; that
-//    figure is borrowed from `AT+QNWLOCK` (a different command family) and was
-//    never measured for `AT+QNWCFG`. `band-locking.md:493` records a
-//    copied-without-checking "15 seconds" that shipped wrong, with the lesson
-//    that a number in user-facing copy is a claim about the device. Say
-//    "briefly" until someone measures it.
-//
-// 4. CHANNEL FREQUENCY, NOT BAND CENTRE. `channelFrequencyLabel` computes the
-//    real downlink frequency per TS 36.101 / TS 38.104. EARFCN 1300 is 1815.0
-//    MHz, not the 1800 MHz marketing name of B3. This is load-bearing: the whole
-//    point of showing a frequency beside a channel number is that a wrong digit
-//    becomes visible, and a band-level figure DOES NOT CHANGE when a digit
-//    changes — 1300 and 1301 would both read "1800 MHz". Never reach for
-//    `lib/band-frequency.ts` here.
-//
-// 5. THE GATE IS ONE-DIRECTIONAL, AND IT IS OURS. `frequency/lock.sh:60` and
-//    `:154` refuse to run while a tower lock is active — QManager's CGI refuses,
-//    the modem never sees the command. Do not write copy saying "the modem
-//    refuses". The reverse direction has NO guard: `tower/lock.sh` contains no
-//    frequency check, so applying a tower lock SILENTLY WIPES a live frequency
-//    lock. That is why `lockPosture` carries a `blocked` state and why rows and
-//    tiles are drawn from read-back rather than intention — the read-back is the
-//    only thing that can show a lock that vanished underneath the user.
-
-// -----------------------------------------------------------------------------
-// THE TONAL RAMP HAS EXACTLY FOUR STEPS
-// -----------------------------------------------------------------------------
-// `globals.css` defines `surface`, `surface-container` and `surface-container-
-// high` and nothing else — there is NO `-low` and NO `-highest`, and the outline
-// token is `outline`, not `outline-variant`. Tailwind silently drops a class
-// naming a token that does not exist, so an invented step does not fail the
-// build; it renders as a transparent panel that looks almost right in dark mode
-// and wrong in light.
-//
-// Nesting, outermost first, which is what this file's fills encode:
-//
-//   background              the page
-//   surface                 a section card (the hero)
-//   surface-container       a panel inside one (the verdict, the carrier rail)
-//   surface-container-high  a tile inside a panel (a carrier, an input)
-//
 // -----------------------------------------------------------------------------
 // Page shell
 // -----------------------------------------------------------------------------
@@ -103,17 +47,10 @@ import { formatFrequency, getDLFrequency } from "@/lib/earfcn";
 export const PAGE_SHELL = "@container/main mx-auto flex flex-col gap-5 p-2";
 
 /**
- * The two-up lock-card grid, and the cell that equalises heights.
- *
- * `CARD_CELL` is the house idiom for side-by-side cards, used by the dashboard
- * (`home-component.tsx:74`), tower locking (`tower-locking.tsx:396`), band
- * locking and SMS forwarding. The `Card` itself must stay height-free — the
- * CELL forces the height, so a card whose data has not landed matches its
- * row-mate instead of sizing to its own content.
- *
- * The LTE card (2 slots) and the NR card (up to 32 entries) are asymmetric by
- * nature, so the cards end in `components/ui/card-foot.tsx`'s `CARD_FOOT`, whose
- * `mt-auto` collects the slack behind the actions rather than mid-card.
+ * The two-up lock-card grid and the cell that equalises heights. `CARD_CELL` is the house
+ * idiom for side-by-side cards. The `Card` stays height-free so a card whose data has not
+ * landed matches its row-mate. The LTE (2 slots) and NR (up to 32) cards are asymmetric, so
+ * both end in `CARD_FOOT`, whose `mt-auto` collects the slack behind the actions.
  */
 export const CARD_GRID = "grid grid-cols-1 gap-4 @3xl/main:grid-cols-2";
 export const CARD_CELL = "h-full *:data-[slot=card]:h-full";
@@ -126,24 +63,11 @@ export const CARD_PAD = "px-5 @lg/card:px-6";
 // The live strip — "Right now"
 // -----------------------------------------------------------------------------
 
-/**
- * The anchor card on this surface, so `rounded-hero` rather than `rounded-card`
- * (the Radius-Follows-Size Rule). It holds the verdict and the carriers on air.
- */
+/** The anchor card on this surface, so `rounded-hero` (Radius-Follows-Size Rule). It holds the verdict and the carriers on air. */
 export const HERO = {
-  /**
-   * `py-0` cancels `Card`'s own `py-6` — without it that 24px stacked on top
-   * of `BODY`'s own vertical padding below, doubling the top and bottom gap.
-   * `BODY` owns the actual padding; `Card` supplies shape and fill only.
-   */
+  /** `py-0` cancels `Card`'s own `py-6`, which would double `BODY`'s vertical padding. */
   ROOT: "rounded-hero border-0 bg-surface py-0 shadow-none",
-  /**
-   * Tighter vertically than horizontally. The hero's two children are already
-   * padded panels, so a symmetric `p-6` stacks 24px of card padding on top of
-   * 20px of panel padding at the seam and the strip reads as floating inside an
-   * oversized frame. The side gutter keeps the full measure — that one is doing
-   * real work against the page edge.
-   */
+  /** Tighter vertically than horizontally: the two children are already padded panels. */
   BODY: "flex flex-col gap-3.5 px-5 py-4 @lg/card:px-6 @lg/card:py-5",
   HEAD: "flex flex-wrap items-center gap-2.5",
   TITLE: "text-base leading-normal font-semibold",
@@ -160,16 +84,10 @@ export const CAMPED = {
 } as const;
 
 /**
- * A carrier tile. `MATCH` marks a carrier already inside the allow list.
- *
- * The ring is `--primary`, NOT amber, and this is not a free choice. The comp
- * drew a 2px `--success` outline; the Fill-Over-Stroke Rule forbids a coloured
- * stroke on a tonal container, and a functional role token is never a legal
- * stroke colour in the first place. Band locking's live-band ring and tower
- * locking's `CARRIER_TILE.MATCH` both resolve this the same way — an inset
- * primary ring, which reads as "this one is spoken for" without claiming a
- * health role. Amber is the ring on a carrier outside the lock list, and on a
- * listed channel the radio is not on.
+ * A carrier tile. `MATCH` marks a carrier already inside the allow list. The ring is
+ * `--primary`, not amber or `--success`: the Fill-Over-Stroke Rule forbids a coloured
+ * stroke on a tonal container, and band and tower locking use the same inset primary
+ * ring. Amber rings a carrier outside the list, and a listed channel the radio is not on.
  */
 export const CARRIER_TILE = {
   ROOT: "flex flex-col gap-2 rounded-field bg-surface-container-high p-3.5 transition-[box-shadow] duration-[var(--duration-standard)] ease-standard",
@@ -178,16 +96,9 @@ export const CARRIER_TILE = {
   WARN: "shadow-[inset_0_0_0_2px_var(--warning)]",
   HEAD: "flex items-center gap-2",
   /**
-   * Channel number: the tile's headline.
-   *
-   * 22px is a literal rather than a ramp step, and that is correct here rather
-   * than sloppy. DESIGN.md's Numeric step is "deliberately not a fixed ramp" —
-   * a numeral is read at the distance its container implies, so its size comes
-   * from the slot holding it, and a literal `text-[Npx]` on a
-   * `tabular-nums` figure is correct by construction. The channel number is a
-   * short numeric device label, so it stays Rethink Sans per the Machine-Voice
-   * Rule (mono is for strings whose character grid carries meaning). Shipped siblings run 52,
-   * 44, 26 and 17px on the same rule. Prose never qualifies; this is a figure.
+   * Channel number: the tile's headline. 22px is a literal on purpose: the Numeric step
+   * is not a fixed ramp, so a `tabular-nums` figure takes its size from its slot. A short
+   * numeric label, so Rethink Sans, not mono (Machine-Voice Rule).
    */
   VALUE: "text-[22px]/none font-semibold tabular-nums",
   VALUE_LABEL: "text-xs text-on-surface-variant",
@@ -222,7 +133,7 @@ export const SLOT = {
   ROW_EMPTY:
     "flex min-h-[3.625rem] flex-wrap items-center gap-x-3 gap-y-2 rounded-field border border-dashed border-outline px-4 py-3",
   INDEX: "text-xs font-semibold text-on-surface-variant",
-  /** The staged channel. Numeric step, sized to the row — see CARRIER_TILE.VALUE. */
+  /** The staged channel; the numeric step is sized to the row (see `CARRIER_TILE.VALUE`). */
   VALUE: "text-[15px] font-semibold tabular-nums",
   META: "text-xs text-on-surface-variant",
   HINT: "text-[13px] text-on-surface-variant text-pretty",
@@ -236,14 +147,9 @@ export const SLOT_INPUT =
   "min-w-0 flex-1 text-[13px] tabular-nums";
 
 /**
- * The "Use current" control.
- *
- * Deliberately kept LIVE while a tower lock blocks Apply. The comp greyed the
- * whole form in that state, which disables the single action that helps a user
- * migrate off a tower lock — prefilling captures the channel they already
- * validated under it. Only Apply is gated. Where there is genuinely no carrier
- * to copy, the control is DISABLED WITH THE REASON ON IT, not enabled-then-
- * toast: the incumbent fired a toast after the click to say nothing happened.
+ * The "Use current" control. Kept live while a tower lock blocks Apply, because
+ * prefilling helps a user migrate off the lock; only Apply is gated. With no carrier to
+ * copy it is disabled with the reason on it, not enabled and then toasted.
  */
 export const PILL_USE_CURRENT =
   "h-8 flex-none gap-1.5 px-3 text-xs font-semibold";
@@ -262,12 +168,7 @@ export const EMPTY = {
 // Notices
 // -----------------------------------------------------------------------------
 
-/**
- * Inline notice inside a card. A BLOCK, never a chip — a filled amber chip and a
- * filled amber callout at the same scale in the same column is what creates the
- * read collision that made `warning` ambiguous on this page. Chip-vs-block are
- * different objects and the ambiguity dissolves.
- */
+/** Inline notice inside a card: a block, never a chip, so a filled amber chip and callout do not collide in one column. */
 export const NOTICE = {
   ROOT: "flex items-start gap-2.5 rounded-field px-4 py-3",
   TEXT: "text-xs/relaxed text-pretty",
@@ -307,20 +208,10 @@ export const BADGE_GLYPH_SIZE = 12;
 export type LockPosture = "locked" | "unlocked" | "blocked" | "unknown";
 
 /**
- * The "Experimental" chip is a fact that is neither fault nor health, so it is
- * a filled `info` badge (Fact-Is-Info) rather than a status role.
- *
- * It was amber in the comp, which put a permanently-lit `warning` chip in the
- * title row of a page whose whole state system is about to use amber for
- * "locked". Amber would have meant three things at once here, and the topmost
- * one never changes.
- *
- * Quiet is also the honest register. "Experimental" is a permanent property of
- * the feature, and a warning chip that is always on is a warning nobody reads
- * after the first visit. The risk this page actually carries — a lock onto an
- * unsupported band can crash-dump the modem (`lock.sh:10`), and nothing here
- * self-heals — is communicated where it can be acted on: in the lock cards and
- * in the confirmation dialogs, contextually and unavoidably.
+ * The "Experimental" chip is a fact, neither fault nor health, so it is a filled `info`
+ * badge (Fact-Is-Info). Amber would mean three things on this page, and the topmost never
+ * changes. The real risk (a lock onto an unsupported band can crash-dump the modem,
+ * `lock.sh:10`) is told in the lock cards and confirmation dialogs, where it can be acted on.
  */
 export const EXPERIMENTAL_BADGE = {
   variant: "info" as BadgeVariant,
@@ -332,13 +223,9 @@ export const EXPERIMENTAL_BADGE = {
 // -----------------------------------------------------------------------------
 
 /**
- * Derive a leg's posture.
- *
- * `blocked` OUTRANKS `locked`: while a tower lock is active this page cannot
- * write at all, so reporting "Locked" would offer an edit that `lock.sh` will
- * refuse. `unknown` is a real state, not a loading placeholder — a null
- * `modemState` means `status.sh` has not answered, and rendering that as a
- * confident "Unlocked" asserts something nobody read back.
+ * Derive a leg's posture. `blocked` outranks `locked`: while a tower lock is active this
+ * page cannot write, so "Locked" would offer an edit `lock.sh` refuses. `unknown` is a real
+ * state: a null `modemState` means `status.sh` has not answered.
  */
 export function lockPosture(
   modemState: { locked: boolean } | null,
@@ -350,14 +237,9 @@ export function lockPosture(
 }
 
 /**
- * The real downlink centre frequency of a channel, formatted.
- *
- * Per TS 36.101 §5.7 (LTE) and TS 38.104 §5.4.2.1 (NR) via `lib/earfcn.ts`.
- * Returns `null` when the channel is not on a known raster, so callers can omit
- * the clause rather than print a placeholder.
- *
- * See rule 4 in the header: this is the CHANNEL frequency, which changes with
- * every digit, not the band's marketing centre, which does not.
+ * The real downlink centre frequency of a channel, formatted (TS 36.101 §5.7, TS 38.104
+ * §5.4.2.1, via `lib/earfcn.ts`). `null` off a known raster, so callers omit the clause.
+ * See rule 4 in the header.
  */
 export function channelFrequencyLabel(
   channel: number | null,
@@ -367,13 +249,7 @@ export function channelFrequencyLabel(
   return mhz === null ? null : formatFrequency(mhz);
 }
 
-/**
- * Whether a carrier reported by the poller is inside the allow list.
- *
- * Compares CHANNEL ONLY. A frequency lock takes no PCI — that is the whole
- * difference between this page and tower locking — so a carrier matches on its
- * channel number regardless of which physical cell the modem picked.
- */
+/** Whether a polled carrier is inside the allow list. Compares channel only: a frequency lock takes no PCI. */
 export function isChannelAllowed(
   channel: number | null,
   allowed: readonly number[],
@@ -386,12 +262,9 @@ export function isChannelAllowed(
 // -----------------------------------------------------------------------------
 
 /**
- * Loaded geometry, restated once so the skeletons mirror it by IMPORT rather
- * than by estimate. The incumbent loading branches guessed `h-9 w-full
- * rounded-md` for inputs that render at 42px with a 10px radius.
- *
- * Sizes are the loaded element's LINE BOX, not its font size: a skeleton sized
- * to the glyph reflows the moment real text lands.
+ * Loaded geometry, restated once so the skeletons mirror it by import rather than by
+ * estimate. Sizes are the loaded element's line box, not its font size: a skeleton sized
+ * to the glyph reflows when real text lands.
  */
 export const SKELETON_SHAPE = {
   /** `CardTitle` (17px/600) and `CardDescription` (13px) line boxes. */
@@ -399,12 +272,8 @@ export const SKELETON_SHAPE = {
   DESC: "h-5 w-56 rounded-inline",
   /** A slot row, mirroring `SLOT.ROW`'s min-height exactly. */
   SLOT_ROW: "h-[3.625rem] w-full rounded-field",
-  /**
-   * A carrier tile, mirroring `CARRIER_TILE.ROOT`: 14px pad, a 28px head row,
-   * 8px gap, the 22px channel figure, 14px pad. Two rows now, not three — it
-   * lost its meta line when the tile narrowed to the channel number.
-   */
+  /** A carrier tile, mirroring `CARRIER_TILE.ROOT`: pad, head row, gap, the 22px channel figure, pad. */
   CARRIER: "h-[5.375rem] w-full rounded-field",
-  /** An action pill at the action Button size's 42px height. */
-  ACTION: "h-[2.625rem] w-32 rounded-pill",
+  /** An action pill at the action Button size's height. */
+  ACTION: "h-10 pointer-coarse:h-11 w-32 rounded-pill",
 } as const;

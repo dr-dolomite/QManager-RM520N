@@ -63,7 +63,7 @@ The shell (`antenna-alignment.tsx`) owns only the hook, the state routing, the p
 
 ### The pinned readout is a separate element, not a collapsing console
 
-`CondensedAim` mounts only below `@4xl/main` (`CONDENSED.ROOT` carries `@4xl/main:hidden`); on a wide surface the console itself is sticky and the pill never exists. It is a second element rather than a console that collapses, because a collapse animates **height**, which is off DESIGN.md's transform-and-opacity scale, while two elements crossfade on pure opacity.
+`CondensedAim` mounts only below `@4xl/main` (`CONDENSED.ROOT` carries `@4xl/main:hidden`); on a wide surface the console itself is sticky and the pill never exists. It is a second element rather than a console that collapses, because a collapse animates **height**, which is off `../../../../docs/product/DESIGN.md`'s transform-and-opacity scale, while two elements crossfade on pure opacity.
 
 Three details in `CONDENSED` are each fixing a real defect and should not be tidied away:
 
@@ -118,11 +118,11 @@ Both cost real time on this rebuild, and neither is visible in a review of the d
 
 > ⚠️ WARNING: **a sticky element's travel is its parent's height minus its own, so the console column must STRETCH.** `CONSOLE_SPLIT` deliberately has no `items-start`. Under `items-start` the console column shrinks to the console's own height, the sticky child has zero slack, and it simply never moves — a page that screenshots perfectly and does not pin. Under the grid's default `stretch` the column resolves to the taller work column's height, and that difference *is* the distance the console is allowed to ride.
 
-> ⚠️ WARNING: **cost a responsive grid step against the narrowest cell it produces in the column it actually lives in, not against the page width.** `PORT.GRID` steps to 4-up at `@3xl`, which is only safe because Receive Chains spans the full page. Inside the 7-of-12 work column that same step had to wait until `@6xl`: at `@4xl` the column was ~580px, a 4-up block ~123px, and `px-4` left ~91px inside — while one metric needs ~27px of key plus ~58px of value plus gaps. The bar lane collapsed to zero and the bar vanished, which is DESIGN.md's named bug: ramp ink on a numeral with no bar beside it.
+> ⚠️ WARNING: **cost a responsive grid step against the narrowest cell it produces in the column it actually lives in, not against the page width.** `PORT.GRID` steps to 4-up at `@3xl`, which is only safe because Receive Chains spans the full page. Inside the 7-of-12 work column that same step had to wait until `@6xl`: at `@4xl` the column was ~580px, a 4-up block ~123px, and `px-4` left ~91px inside — while one metric needs ~27px of key plus ~58px of value plus gaps. The bar lane collapsed to zero and the bar vanished, which is `../../../../docs/product/DESIGN.md`'s named bug: ramp ink on a numeral with no bar beside it.
 
 ## Live Aim: an instrument, not a hero metric
 
-`live-aim.tsx` shows the live 0–100 composite for the primary chain, and `PRODUCT.md` bans the hero-metric template by name ("big number, small label, gradient accent"). What keeps this card legal is **decomposability**: the score never appears alone. It arrives with the two weighted legs that produced it (RSRP at 60%, SINR/SNR at 40%, each as a `MetricBar` row with its weight printed), its session peak, its change since the last measurement, and the modem's own snapshot clock time. A number you can take apart is an instrument; a number you can only admire is decoration.
+`live-aim.tsx` shows the live 0–100 composite for the primary chain, and `../../../../docs/product/PRODUCT.md` bans the hero-metric template by name ("big number, small label, gradient accent"). What keeps this card legal is **decomposability**: the score never appears alone. It arrives with the two weighted legs that produced it (RSRP at 60%, SINR/SNR at 40%, each as a `MetricBar` row with its weight printed), its session peak, its change since the last measurement, and the modem's own snapshot clock time. A number you can take apart is an instrument; a number you can only admire is decoration.
 
 **Geometry:** `CONSOLE.*` in `shapes.ts` — the 52px `SCORE`, its `SCORE_BOX`, the 8px `METER_LANE`, the `PEAK_TICK`, and the 40px `LEG_ROW` pill with its 56px `LEG_LANE`. The skeleton mirrors it through `SKELETON_SHAPE.*` in the same file, so it mirrors by import rather than by number.
 
@@ -152,7 +152,7 @@ This is the one place the product's live-value tick gesture is deliberately decl
 
 ### The peak mark is not animated
 
-It is positioned with `left`, and DESIGN.md's Transform-Only Rule keeps layout properties out of animations. An instant jump is also the honest gesture: a new session high is a discrete event, and snapping is what makes the mark read as "that is the best you have managed" rather than as a second bar creeping along.
+It is positioned with `left`, and `../../../../docs/product/DESIGN.md`'s Transform-Only Rule keeps layout properties out of animations. An instant jump is also the honest gesture: a new session high is a discrete event, and snapping is what makes the mark read as "that is the best you have managed" rather than as a second bar creeping along.
 
 ## The shared sentinel boundary
 
@@ -246,7 +246,7 @@ The numeral follows the same split: a never-recorded row prints **nothing** (the
 
 The header carries **one** `Record` pill, which records into the **next empty slot**. Per-slot re-record survives as each row's own quiet 44px ghost icon target — the affordance a user reaches for once the card already has content to justify it. That is what removes two of the three saturated full-width primary buttons the tile grid stacked down the phone, and it is why the loudest thing on the page is no longer attached to the state where the user has done nothing.
 
-When the button cannot work it is **disabled and says why**, per DESIGN.md's State-Honesty Rule, and the two reasons get different sentences because they are genuinely different: `recording_hint` ("finish or cancel the run in progress") is temporary and self-clearing, `all_recorded_hint` ("clear one to record again") needs the user to free a slot.
+When the button cannot work it is **disabled and says why**, per `../../../../docs/product/DESIGN.md`'s State-Honesty Rule, and the two reasons get different sentences because they are genuinely different: `recording_hint` ("finish or cancel the run in progress") is temporary and self-clearing, `all_recorded_hint` ("clear one to record again") needs the user to free a slot.
 
 > ⚠️ WARNING: the winning row is `SLOT.BEST` = `bg-primary-container text-on-primary-container`, and **two** things change on it beyond the fill.
 >
@@ -257,8 +257,8 @@ When the button cannot work it is **disabled and says why**, per DESIGN.md's Sta
 
 `SLOT.LABEL_SHELL` wraps a raw `<input>`; the input itself is transparent and unstyled. Two reasons, and both are traps:
 
-- It is deliberately **not** the `Input` primitive. The shell is a SHELL resolution (DESIGN.md > The Field-Step Rule) with a leading glyph, and `Input` carries `md:text-sm`, which `cn()` cannot displace with an unprefixed size — the 13px label would revert at a **768px viewport**, a viewport breakpoint leaking into a container-query surface.
-- At `border-0` on a single tonal step, the page's only editable control read as a static chip in a row full of static chips. DESIGN.md keeps inputs borderless at rest, so the affordance is a glyph rather than a stroke: the shell owns fill, radius, the 44px height and the focus ring, and an `edit` mark says the value is yours to change.
+- It is deliberately **not** the `Input` primitive. The shell is a SHELL resolution (`../../../../docs/product/DESIGN.md` > The Field-Step Rule) with a leading glyph, and `Input` carries `md:text-sm`, which `cn()` cannot displace with an unprefixed size — the 13px label would revert at a **768px viewport**, a viewport breakpoint leaking into a container-query surface.
+- At `border-0` on a single tonal step, the page's only editable control read as a static chip in a row full of static chips. `../../../../docs/product/DESIGN.md` keeps inputs borderless at rest, so the affordance is a glyph rather than a stroke: the shell owns fill, radius, the 44px height and the focus ring, and an `edit` mark says the value is yours to change.
 
 ### Sampling is gated on the modem's own timestamp
 
@@ -274,7 +274,7 @@ The per-port average discards nulls per port and per key, so a chain that droppe
 
 ### Recording progress UI
 
-A spinning Material `progress_activity` glyph plus **step dots** — never a fill or progress bar. DESIGN.md reserves fill and progress bars for data visualisation (signal strength, quality meters); sample progress is a `Loader-and-Dots` gesture. Substituting a bar here would make a sample count look like a measurement.
+A spinning Material `progress_activity` glyph plus **step dots** — never a fill or progress bar. `../../../../docs/product/DESIGN.md` reserves fill and progress bars for data visualisation (signal strength, quality meters); sample progress is a `Loader-and-Dots` gesture. Substituting a bar here would make a sample count look like a measurement.
 
 While the feed is stalled (`error` or `isStale`) the dots hold and the copy switches to a "waiting for readings" line, because recording genuinely cannot advance without fresh snapshots.
 
@@ -296,9 +296,9 @@ When `isDefaultLabel` is `true`, the renderer resolves the label through i18n in
 ### Recommendation and destructive actions
 
 - The recommendation appears only with **two or more** rankable slots. "Best" out of one is not a comparison.
-- The winning slot is promoted to `bg-primary-container text-on-primary-container` per DESIGN.md's Highlight-by-Container Rule — which names this exact case. It replaces a `ring-2 ring-primary` plus a badge notched over the tile's top edge; a ring is chrome drawn *around* a block where the canon wants the block itself to carry the state.
+- The winning slot is promoted to `bg-primary-container text-on-primary-container` per `../../../../docs/product/DESIGN.md`'s Highlight-by-Container Rule — which names this exact case. It replaces a `ring-2 ring-primary` plus a badge notched over the tile's top edge; a ring is chrome drawn *around* a block where the canon wants the block itself to carry the state.
 - The recommendation itself is **one compact neutral line**, not a second loud block. The winning row already carries "this one won" as a container fill and the longest bar; what is genuinely new in the sentence is the advisory copy, the `mixedRadios` caveat and the remaining-slot count.
-- **Reset** and per-slot **Clear** both route through one `AlertDialog`. Both are unrecoverable and often reached after a long climb, so `PRODUCT.md` principle 6 puts the risk in front of the action; one dialog serves both paths so the copy can name exactly what is about to be lost. Reset is an **icon target**, not a pill: a rare, destructive, confirmed action has no business competing with Record for width.
+- **Reset** and per-slot **Clear** both route through one `AlertDialog`. Both are unrecoverable and often reached after a long climb, so `../../../../docs/product/PRODUCT.md` principle 6 puts the risk in front of the action; one dialog serves both paths so the copy can name exactly what is about to be lost. Reset is an **icon target**, not a pill: a rare, destructive, confirmed action has no business competing with Record for width.
 - Starting a second recording while one is active is **disabled**, not queued — the sample accumulator is shared, so a second start would silently abandon the first.
 
 ### Antenna types
@@ -324,7 +324,7 @@ An idle chain gets a stated `muted` verdict chip with the `do_not_disturb_on` gl
 
 They used to be, and the result was a silent cross-radio comparison. MIMO 4 reports NR only, so its LTE row was omitted and its NR value slid up into the slot the other three blocks were using for LTE. In a 4-up strip that put `-118 dBm` of 5G on the same baseline as `-88 / -92 / -95 dBm` of 4G, with nothing in the row saying so — a scanning eye reads four numbers of one kind. **A four-across comparison only means anything if every column answers the same question.**
 
-The fix is DESIGN.md's own empty-track rule lifted one level up: a missing reading is an **empty track**, never an omission. A silent chain now draws the row with a localized "Not reported" (`antenna_alignment.aim.not_reported`) over an empty track. An absent value flows `getSignalQuality(null) → "none" → qualityMeterTone() → null`, which *is* the empty-track contract. Do not add a branch and do not `??` a fallback tone in — that is the exact bug that once painted an unread antenna green.
+The fix is `../../../../docs/product/DESIGN.md`'s own empty-track rule lifted one level up: a missing reading is an **empty track**, never an omission. A silent chain now draws the row with a localized "Not reported" (`antenna_alignment.aim.not_reported`) over an empty track. An absent value flows `getSignalQuality(null) → "none" → qualityMeterTone() → null`, which *is* the empty-track contract. Do not add a branch and do not `??` a fallback tone in — that is the exact bug that once painted an unread antenna green.
 
 The old `ports.idle_hint` string, a one-line "this chain is idle" substitute that replaced the metrics entirely, was **deleted from all five locales** in the same change. It broke the shared baseline and said a third time what the `muted` chip and the rows already say.
 
@@ -378,7 +378,7 @@ Nothing here is hand-rolled; the page inherits the shared primitives from `lib/m
 - Page cascade: `staggerContainer` / `staggerItem` (the card step). The stale/error banner sits **outside** the cascade — a condition should arrive when the condition does, not on the page's entrance clock.
 - Position rows and port blocks: `staggerRows` / `staggerRowItem` (the row step), declared as `variants` on the stack/grid so rows arrive inside their card's slot.
 - The condensed readout crossfades on **opacity only** — no height animation, no spring, no blur or `backdrop-filter`. It is `pointer-events-none` and `aria-hidden` while hidden, so it is neither a phantom tab stop nor a second screen-reader announcement of the score the user is already on.
-- The previous version's bespoke spring (`stiffness: 180, damping: 24` — the exact constants `components/ui/metric-bar.tsx` bans by name) is **gone**, replaced by `MetricBar`. A meter that overshoots its value and settles back is asserting a reading the radio never made. See DESIGN.md > The No-Overshoot Rule.
+- The previous version's bespoke spring (`stiffness: 180, damping: 24` — the exact constants `components/ui/metric-bar.tsx` bans by name) is **gone**, replaced by `MetricBar`. A meter that overshoots its value and settles back is asserting a reading the radio never made. See `../../../../docs/product/DESIGN.md` > The No-Overshoot Rule.
 - Chip and label changes use `SwapLabel` so the glyph and the words crossfade together — the glyph is what tells the states apart when colour cannot.
 
 ## Three states, and why there are two condition screens
@@ -400,7 +400,7 @@ Both screens are the shared `ConditionScreen` primitive (`components/cellular/co
 
 ### The skeleton mirrors by import, not by number
 
-`states.tsx` imports its every number from `shapes.ts` — `CONSOLE_SPLIT`, `CONSOLE_COLUMN`, `WORK_COLUMN`, `CHAINS_ROW`, `CONSOLE.SHELL`, `CARD_SHELL`, `CARD_HEADER`, `SLOT.STACK`, `PORT.GRID`, and the `SKELETON_SHAPE.*` mirrors — so it has no numbers of its own to drift with (DESIGN.md > The Skeleton-Mirror Rule) and, just as importantly, **no import from any of the three card files**. It mirrors the full two-column composition, including the full-width chains row, so the ghost cannot reflow into a different shape than the thing it stands in for.
+`states.tsx` imports its every number from `shapes.ts` — `CONSOLE_SPLIT`, `CONSOLE_COLUMN`, `WORK_COLUMN`, `CHAINS_ROW`, `CONSOLE.SHELL`, `CARD_SHELL`, `CARD_HEADER`, `SLOT.STACK`, `PORT.GRID`, and the `SKELETON_SHAPE.*` mirrors — so it has no numbers of its own to drift with (`../../../../docs/product/DESIGN.md` > The Skeleton-Mirror Rule) and, just as importantly, **no import from any of the three card files**. It mirrors the full two-column composition, including the full-width chains row, so the ghost cannot reflow into a different shape than the thing it stands in for.
 
 `SKELETON_SHAPE.LINE_WRAP` exists for the one description that takes two lines on a phone (Receive Chains, drawn with `<HeaderGhost wraps />`). Mirroring a two-line description with one `LINE` under-draws the header by ~20px, and a skeleton shorter than its content is a layout shift at handoff.
 
@@ -462,5 +462,5 @@ Current as of the 2026-08-17 rebuild.
 - [radio-information.md](radio-information.md): the `/cellular/` index both antenna pages hang off, and the source of the shared metric labels
 - [icon-system.md](icon-system.md): the Icon-Boundary Rule and the Material Symbols subset
 - [dashboard-state-motion.md](dashboard-state-motion.md): `SwapLabel`, `TickGroup`, and the value-tick gesture this card declines
-- `DESIGN.md` > Named Rules (Highlight-by-Container, Every-Chip-Has-A-Glyph, Skeleton-Mirror, No-Overshoot, Transform-Only)
-- `PRODUCT.md` > the hero-metric ban and principle 6 (put the risk in front of the action)
+- `../../../../docs/product/DESIGN.md` > Named Rules (Highlight-by-Container, Every-Chip-Has-A-Glyph, Skeleton-Mirror, No-Overshoot, Transform-Only)
+- `../../../../docs/product/PRODUCT.md` > the hero-metric ban and principle 6 (put the risk in front of the action)

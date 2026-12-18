@@ -1,19 +1,13 @@
+// Band Locking: shared geometry and tone contract for the status card, the category cards and the band chip.
+
 import type { BadgeVariant } from "@/components/ui/badge";
 import type { MaterialSymbolName } from "@/components/ui/material-symbol";
 import type { BandCategory } from "@/types/band-locking";
 
-// =============================================================================
-// Band Locking — shared geometry and tone contract
-// =============================================================================
-// Ported back from RM551E v0.1.34 (itself a port of this file). RM520N keeps
-// three categories: RM551E's NR-DC slot is not ported (unverified here).
-//
-// Two kinds of object: the STATUS CARD (`BAND_HERO`) reports what the modem is doing; the CATEGORY CARDS change it.
-// Loading, empty and loaded branches import their shell from here so they cannot disagree on radius.
-//
-// TWO-AXIS BAND CHIP: SELECTED (draft) rides the FILL, LIVE (on the modem now) rides a 2px inset `--primary` RING, so
-// pending adds and removals show before Apply; an inset shadow, not a border, so the grid never reflows.
-// =============================================================================
+// Ported back from RM551E v0.1.34 and kept to three categories: its NR-DC slot is unverified here.
+// The status card (`BAND_HERO`) reports what the modem is doing; the category cards change it.
+// A band chip has two axes: SELECTED (the draft) rides the fill, LIVE (on the modem now) rides an
+// inset `--primary` ring, so pending adds and removals show before Apply and the grid never reflows.
 
 /** The page's status card. `rounded-hero` (20px), one per surface. */
 export const BAND_HERO =
@@ -240,8 +234,8 @@ export const SKELETON_SHAPE = {
   CARD_CHIP: "h-5 w-24",
   CHIP: BAND_CHIP.SKELETON,
   CHIP_COUNT: 12,
-  ACTION: "h-[2.625rem] w-36 rounded-pill",
-  ACTION_SECONDARY: "h-[2.625rem] w-44 rounded-pill",
+  ACTION: "h-10 pointer-coarse:h-11 w-36 rounded-pill",
+  ACTION_SECONDARY: "h-10 pointer-coarse:h-11 w-44 rounded-pill",
   HERO_DISC: "size-11 rounded-pill",
   RAIL_ROW: "h-[3.375rem] w-full rounded-field",
   HERO_ROW: `${HERO_ROW_MIN_H} w-full rounded-field`,

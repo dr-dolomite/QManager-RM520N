@@ -1,3 +1,5 @@
+// Page-level banner primitive (DESIGN.md > Banner System).
+
 "use client";
 
 import * as React from "react";
@@ -15,49 +17,20 @@ import {
 
 import { cn } from "@/lib/utils";
 
-// =============================================================================
-// Banner — the page-level banner primitive (DESIGN.md > Banner System)
-// =============================================================================
-// A banner states a condition or notice about the SYSTEM. Eight roles, ONE
-// anatomy, no per-feature variants:
+// A banner states a condition or notice about the SYSTEM. Eight roles, one anatomy:
+// container -> 36px filled glyph disc -> text block -> one pill CTA -> optional dismiss.
 //
-//   container -> 36px filled glyph disc -> text block (title / identity /
-//   description) -> one pill CTA -> optional dismiss
+// Rules this primitive enforces:
+//   Solid-Container Rule  bg-{role}-container + text-on-{role}-container, never a wash
+//                         (a 10% alpha collapses in dark mode); no border on any banner.
+//   Glyph-Disc Rule       the icon sits in a filled circle, which survives sunlight washout.
+//   One-CTA Rule          exactly one action; `deferred-reboot` is the sole exception.
+//   Dismiss-Only-Notices  the X renders only for true notifications (sim-swap-*, success).
+//   Info-Is-Brand         informational banners use primary-container.
+//   Icon-Boundary Rule    this banner mounts on every route, so it cannot know which side
+//                         of the boundary it lands on and stays on lucide-react everywhere.
 //
-// The named rules this primitive enforces:
-//
-//   Solid-Container Rule    bg-{role}-container + text-on-{role}-container.
-//                           Never a wash (`border-info/30 bg-info/10` is the
-//                           retired pattern) — a 10% alpha over a tinted
-//                           surface is not a stable colour: it collapses in
-//                           dark mode and washes out first in sunlight. No
-//                           border on any banner.
-//   Glyph-Disc Rule         The icon always sits in a filled circle. The disc
-//                           is what survives when the container fill washes
-//                           out; a bare icon on the container does not.
-//   One-CTA Rule            Exactly one action. `deferred-reboot` is the sole
-//                           exception (tonal "Review" + destructive "Reboot").
-//   Dismiss-Only-Notices    The X renders only for true notifications
-//                           (sim-swap-*, success). Conditions leave when the
-//                           condition leaves — nothing reporting a broken link
-//                           gets a dismiss.
-//   Info-Is-Brand           Informational banners use primary-container, never
-//                           a separate info hue.
-//   Icon-Boundary Rule      Material Symbols are scoped to the sidebar, the
-//                           dashboard route, the two pre-auth routes (/ and
-//                           /login/) and the entire /cellular/ family; every
-//                           other route is lucide. This banner is
-//                           ROUTE-AGNOSTIC — it mounts on Cellular, Monitoring
-//                           and System Settings pages alike — so it cannot know
-//                           which side of the boundary it will land on, and
-//                           stays on lucide-react everywhere. That is the rule
-//                           working, not an exception to it.
-//
-// Motion: `.animate-banner-in` (emphasized, 6px rise + fade) already
-// ships in globals.css together with its motion-reduce guard. There is
-// deliberately NO exit animation — a banner leaving means the condition
-// cleared, and that should feel immediate.
-// =============================================================================
+// Motion: `.animate-banner-in` (enter only; a banner leaving means the condition cleared).
 
 export type BannerRole =
   | "sim-swap-matched"
@@ -145,7 +118,7 @@ const ROLE_META: Record<BannerRole, RoleMeta> = {
 /**
  * Pill CTA styling for the banner `action` slot. Exported so callers compose
  * the one (or, for `deferred-reboot`, two) buttons without re-deriving the
- * 10px/18px pill metrics.
+ * pill metrics (40px tall, 44px on a coarse pointer, 20px side pad).
  *
  * `on-warning` is the white-alpha secondary used by the safe action in a
  * warning-toned banner — deliberately different in light vs dark because a
@@ -157,7 +130,7 @@ export const bannerActionVariants = cva(
   // `primary-foreground` (L 0.99) against the `primary-container` the banner
   // sits on (L 0.885), about 1.15:1, i.e. invisible. The ring has to be drawn
   // in the CONTAINER's ink, offset in the CONTAINER's fill.
-  "inline-flex flex-none items-center justify-center gap-2 rounded-full px-[18px] py-[10px] text-[13px] font-semibold transition-colors duration-[var(--duration-quick)] ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-60 [&_svg]:size-[17px] [&_svg]:shrink-0",
+  "inline-flex flex-none items-center justify-center gap-2 rounded-full h-10 pointer-coarse:h-11 px-5 text-[13px] font-semibold transition-colors duration-[var(--duration-quick)] ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-60 [&_svg]:size-[17px] [&_svg]:shrink-0",
   {
     variants: {
       tone: {
@@ -221,14 +194,14 @@ export function Banner({
   // The dot row (in-progress) takes the CTA slot when present.
   const trailing = steps ? (
     <div
-      className="flex flex-none items-center gap-[5px]"
+      className="flex flex-none items-center gap-1"
       aria-hidden="true"
     >
       {Array.from({ length: steps.total }, (_, i) => (
         <span
           key={i}
           className={cn(
-            "size-[7px] rounded-full",
+            "size-2 rounded-full",
             i < steps.current ? "bg-primary" : "bg-on-primary-container/25"
           )}
         />
@@ -247,7 +220,8 @@ export function Banner({
         // `min-width` here cannot shrink, so it overflows a 320px phone — and
         // the quick-glance session is usually on a phone beside the modem.
         "flex min-w-0 grow flex-col",
-        showDismiss ? "basis-[280px] gap-[3px]" : "basis-[300px] gap-0.5"
+        "gap-0.5",
+        showDismiss ? "basis-[280px]" : "basis-[300px]"
       )}
     >
       {title ? (
@@ -289,11 +263,11 @@ export function Banner({
       aria-live={meta.assertive ? "assertive" : undefined}
       className={cn(
         "animate-banner-in w-full rounded-field",
-        // Two shapes: the dismissible one reserves a 52px right lane for the
-        // absolutely-positioned X; the condition shape is a plain centred row.
+        // Two shapes: the dismissible one reserves a right lane for the absolutely-positioned
+        // X (12px inset + 32px disc + 8px of air); the condition shape is a plain centred row.
         showDismiss
-          ? "relative flex items-start gap-[14px] py-4 pl-[18px] pr-[52px]"
-          : "flex flex-wrap items-center gap-[14px] px-[18px] py-[14px]",
+          ? "relative flex items-start gap-4 py-4 pl-5 pr-13"
+          : "flex flex-wrap items-center gap-4 px-5 py-4",
         meta.container,
         className
       )}
@@ -336,9 +310,9 @@ export function Banner({
           type="button"
           onClick={onDismiss}
           aria-label={dismissLabel}
-          // 30px visual disc, but a `before:` overlay expands the hit target to
-          // the 44px the project requires without disturbing the layout.
-          className="absolute right-3 top-3 grid size-[30px] place-items-center rounded-full bg-transparent text-current opacity-70 transition-opacity duration-[var(--duration-quick)] ease-out before:absolute before:-inset-[7px] before:content-[''] hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
+          // 32px visual disc, but a `before:` overlay expands the hit target to the 44px
+          // the project requires without disturbing the layout (the 6px overhang is 44 minus 32, halved).
+          className="absolute right-3 top-3 grid size-8 place-items-center rounded-full bg-transparent text-current opacity-70 transition-opacity duration-[var(--duration-quick)] ease-out before:absolute before:-inset-1.5 before:content-[''] hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
         >
           <XIcon className="size-[18px]" />
         </button>

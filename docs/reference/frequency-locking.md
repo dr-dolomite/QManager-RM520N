@@ -269,7 +269,7 @@ So the bar's second line is assembled from `status.sh`'s entry arrays and cross-
 LTE 9485, 1350 · serving 9485
 ```
 
-`serving` comes from the poller's PCC carrier, not from the lock state, so it stays true even when the two have drifted apart. It is `font-mono tabular-nums` under DESIGN.md's Machine-Voice Rule — it is the machine's answer, in the machine's typeface.
+`serving` comes from the poller's PCC carrier, not from the lock state, so it stays true even when the two have drifted apart. It is `font-mono tabular-nums` under `../../../../docs/product/DESIGN.md`'s Machine-Voice Rule — it is the machine's answer, in the machine's typeface.
 
 > ⚠️ WARNING: do not "restore" the AT string as a power-user affordance. It has been wrong once already, in three tokens at once, and the failure mode is that it looks authoritative while being fiction.
 
@@ -327,7 +327,7 @@ Everything shape- or tone-bearing lives in `components/cellular/frequency-lockin
 | `HERO` | The anchor surface, `rounded-hero` per Radius-Follows-Size. `SPLIT` is a fixed `19rem` verdict rail beside a flexible carrier grid |
 | `VERDICT`, `VERDICT_TONE` | The verdict panel and its four tones, keyed on `LockPosture` |
 | `CAMPED`, `CARRIER_TILE`, `CARRIER_NOTE_TILE` | The carriers-on-air rail, its tiles, and the dashed explainer that fills the spare cell |
-| `SLOT`, `SLOT_INPUT`, `PILL_USE_CURRENT` | The list rows (filled and dashed-empty at the same height so the list never jumps), the 42px input, the Use-current pill |
+| `SLOT`, `SLOT_INPUT`, `PILL_USE_CURRENT` | The list rows (filled and dashed-empty at the same height so the list never jumps), the 40px input (44px on a coarse pointer), the Use-current pill |
 | `EMPTY` | The NR card's empty-list block |
 | `NOTICE`, `NOTICE_TONE` | Card-scoped notices: `warning` / `neutral` / `info`, three glyphs, no shared marks |
 | `APPLY_BAR` | The bar. `READBACK` is mono per the Machine-Voice Rule |
@@ -404,7 +404,7 @@ Beneath the sentence sits a chip row (`VERDICT.FOOT`, pinned with `mt-auto` so p
 
 ### Skeletons mirror by import
 
-Every loading measurement comes from `SKELETON_SHAPE`, so the placeholder mirrors the loaded geometry rather than estimating it. The incumbent guessed `h-9 w-full rounded-md` for inputs that render at 42px with a 10px radius. Sizes are the loaded element's **line box**, not its font size — a skeleton sized to the glyph reflows the moment real text lands.
+Every loading measurement comes from `SKELETON_SHAPE`, so the placeholder mirrors the loaded geometry rather than estimating it. The incumbent guessed `h-9 w-full rounded-md` for inputs that render at 40px (44px coarse) with a 12px radius. Sizes are the loaded element's **line box**, not its font size — a skeleton sized to the glyph reflows the moment real text lands.
 
 ## No enable switch, on either card
 
@@ -416,7 +416,7 @@ Both incumbent cards carried a per-leg `Switch`. It is gone, and it must not com
 
 The footer button is now the only write path, and it is always behind an `AlertDialog`. There is no `Switch` anywhere on this surface.
 
-Each footer is the Card-Foot Apply row with no status slot (`CARD_FOOT` + `CARD_FOOT_ACTIONS` from `components/ui/card-foot.tsx`, right-aligned) and reads, left to right: **Clear fields** (`PILL_QUIET` + `variant="tonal-neutral"`), **Clear LTE/NR lock** (`size="action"` + `variant="tonal-neutral"`, text only), then **Apply LTE/NR lock** (a `SaveButton` at `size="action"`) last. A form reset that touches nothing on the modem, then the two writes — the same construction Band Locking and Tower Locking use. Clear lock was a stroked `variant="outline"` with a `lock_open` glyph until 2026-10-06; DESIGN.md forbids a stroke beside a Save.
+Each footer is the Card-Foot Apply row with no status slot (`CARD_FOOT` + `CARD_FOOT_ACTIONS` from `components/ui/card-foot.tsx`, right-aligned) and reads, left to right: **Clear fields** (`PILL_QUIET` + `variant="tonal-neutral"`), **Clear LTE/NR lock** (`size="action"` + `variant="tonal-neutral"`, text only), then **Apply LTE/NR lock** (a `SaveButton` at `size="action"`) last. A form reset that touches nothing on the modem, then the two writes — the same construction Band Locking and Tower Locking use. Clear lock was a stroked `variant="outline"` with a `lock_open` glyph until 2026-10-06; `../../../../docs/product/DESIGN.md` forbids a stroke beside a Save.
 
 ### Both cards gate Apply on a real change
 
@@ -592,4 +592,4 @@ Both leg cards render `CARD_SHELL` + `CARD_PAD` in **every** branch, so the shel
 - [at-command-transport.md](at-command-transport.md) — the `/run/qmanager_at/at.lock` mutex that makes polling `status.sh` expensive
 - [i18n.md](i18n.md) — the two severity policies over one engine, and why keys are never interpolated on this surface
 - [icon-system.md](icon-system.md) — `/cellular/` is a Material Symbols route; the five new glyphs are in the subset
-- `DESIGN.md` > Named Rules (Fill-Over-Stroke, Filled-Chip, Glyph-Disc, Skeleton-Mirror, Machine-Voice, Radius-Follows-Size, Identity-Chip, One-Scale)
+- `../../../../docs/product/DESIGN.md` > Named Rules (Fill-Over-Stroke, Filled-Chip, Glyph-Disc, Skeleton-Mirror, Machine-Voice, Radius-Follows-Size, Identity-Chip, One-Scale)

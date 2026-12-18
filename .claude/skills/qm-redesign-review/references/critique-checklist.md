@@ -5,7 +5,7 @@ parts:
 
 1. **A number** measured off the screenshot.
 2. **A cause** named in code: the file and the constant, class or prop that produces it, quoted.
-3. **The rule** it breaks, by its canon name (`DESIGN.md` / `PRODUCT.md`), or the sibling it has
+3. **The rule** it breaks, by its canon name (`../../../../../../docs/product/DESIGN.md` / `../../../../../../docs/product/PRODUCT.md`), or the sibling it has
    drifted from.
 4. **A cost**: what it does to the visitor's hunt for their answer.
 
@@ -178,7 +178,7 @@ Browser defaults that add a control nobody uses, or break the look in dark mode:
 
 ## K. Copy over budget
 
-Check against `DESIGN.md` > Copy & Help:
+Check against `../../../../../../docs/product/DESIGN.md` > Copy & Help:
 
 - Page description: one sentence, about 100 characters.
 - `CardDescription`: one sentence, about 80 characters, or none.
@@ -280,8 +280,8 @@ any single file, which is why they survive:
   files, three control heights in one card).
 - **Exports with no consumers** (`grep -rlw NAME components app hooks lib`).
 - **Retired tokens still consumed**: a token that survives in `app/globals.css`, is read by a few
-  files, and appears nowhere in `DESIGN.md`.
-- **A floor where canon says pin**: `min-h-*` on a tile or skeleton whose height `DESIGN.md` pins
+  files, and appears nowhere in `../../../../../../docs/product/DESIGN.md`.
+- **A floor where canon says pin**: `min-h-*` on a tile or skeleton whose height `../../../../../../docs/product/DESIGN.md` pins
   (tiles are a pinned 104px; `components/cellular/tile-shape.ts`).
 - **An opacity wash where a token exists** (`bg-primary/10` where `primary-container` is the role).
 - **Geometry imported across families** instead of restated per family `shapes.ts`.
@@ -295,8 +295,8 @@ file, line and value.
 ## Q. Apply placement, confirmation and choice controls
 
 Three rules about what a card does when the user changes something. All three are target rules for
-the surface under review: an untouched page that still breaks one is a tracked delta in `DESIGN.md`
-Migration Deltas, not a finding, unless the page is the one being reworked.
+the surface under review: an untouched page that still breaks one is code that has not migrated to
+`../../../../../../docs/product/DESIGN.md` yet, not a finding, unless the page is the one being reworked.
 
 - **Apply placement (The Card-Foot Apply Rule).** A card that edits a draft commits it from a
   persistent, borderless `CardFoot` row on its own bottom edge: status on the left, then Discard or

@@ -1,3 +1,5 @@
+// Sidebar primitive: the pill nav rail and its provider, groups, rows and mobile sheet.
+
 "use client"
 
 import * as React from "react"
@@ -302,6 +304,7 @@ function Sidebar({
         <div
           data-sidebar="sidebar"
           data-slot="sidebar-inner"
+          // Left as legacy: the floating and inset variants are not rendered by the app.
           className="bg-sidebar group-data-[variant=floating]:border-sidebar-border flex h-full w-full flex-col group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:border group-data-[variant=floating]:shadow-sm"
         >
           {children}
@@ -433,6 +436,7 @@ function SidebarInset({ className, ...props }: React.ComponentProps<"main">) {
       data-slot="sidebar-inset"
       className={cn(
         "bg-background relative flex w-full flex-1 flex-col",
+        // Left as legacy: the floating and inset variants are not rendered by the app.
         "desktop:peer-data-[variant=inset]:m-2 desktop:peer-data-[variant=inset]:ml-0 desktop:peer-data-[variant=inset]:rounded-xl desktop:peer-data-[variant=inset]:shadow-sm desktop:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2",
         className
       )}
@@ -460,7 +464,7 @@ function SidebarHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sidebar-header"
       data-sidebar="header"
-      className={cn("flex flex-col gap-2 px-3 pt-3.5 pb-1", ICON_RAIL_PX, className)}
+      className={cn("flex flex-col gap-2 px-3 pt-3 pb-1", ICON_RAIL_PX, className)}
       {...props}
     />
   )
@@ -474,7 +478,7 @@ function SidebarFooter({ className, ...props }: React.ComponentProps<"div">) {
       // Opaque and above the scroll container: the nav scrolls UNDER the
       // account block rather than colliding with it.
       className={cn(
-        "bg-sidebar relative z-10 flex flex-col gap-2 px-3 pt-2 pb-3.5",
+        "bg-sidebar relative z-10 flex flex-col gap-2 px-3 pt-2 pb-3",
         ICON_RAIL_PX,
         className,
       )}
@@ -503,16 +507,12 @@ function SidebarContent({ className, ...props }: React.ComponentProps<"div">) {
       data-slot="sidebar-content"
       data-sidebar="content"
       className={cn(
-        // 18px between sections against 2px between rows: tight groups, generous
-        // separation. That ratio is what lets six groups read as six, without a
-        // single divider line.
-        // 19 nav rows at the pill's 42px do not fit a laptop viewport, so this
-        // scrolls by design. pb-2 keeps the last row from being sliced through
-        // its middle at rest, which reads as a rendering bug rather than as
-        // "there is more below".
-        // Scrollbar hidden (a 15px Windows gutter truncates labels); the icon rail
+        // 20px between sections against 4px between rows: that ratio lets six groups read as
+        // six without a divider line. 19 nav rows at the pill's 40px (44px on a coarse pointer) do not fit a laptop
+        // viewport, so this scrolls by design, and pb-2 keeps the last row from being sliced
+        // at rest. Scrollbar hidden (a 15px Windows gutter truncates labels); the icon rail
         // scrolls too, clipping only x. Top padding absorbs the -mt-8 group label overshoot.
-        "flex min-h-0 flex-1 flex-col gap-[1.125rem] overflow-x-hidden overflow-y-auto py-1.5 pb-2 group-data-[collapsible=icon]:pt-4 [scrollbar-width:none]",
+        "flex min-h-0 flex-1 flex-col gap-5 overflow-x-hidden overflow-y-auto py-2 group-data-[collapsible=icon]:pt-4 [scrollbar-width:none]",
         className
       )}
       {...props}
@@ -543,10 +543,8 @@ function SidebarGroupLabel({
       data-slot="sidebar-group-label"
       data-sidebar="group-label"
       className={cn(
-        // Section eyebrow. Tracked caps at 11px is the deck's spec and is load-
-        // bearing here rather than decorative: it is the only thing separating
-        // six pill groups now that the hairline dividers are gone.
-        "text-sidebar-foreground/70 ring-sidebar-ring flex h-auto shrink-0 items-center rounded-pill px-4 pb-1.5 text-[0.6875rem] font-semibold tracking-[0.09em] uppercase outline-hidden transition-[margin,opacity] duration-[var(--duration-emphasized)] ease-emphasized focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
+        // Section eyebrow: tracked caps at 11px are the only thing separating six pill groups.
+        "text-sidebar-foreground/70 ring-sidebar-ring flex h-auto shrink-0 items-center rounded-pill px-4 pb-2 text-[0.6875rem] font-semibold tracking-[0.09em] uppercase outline-hidden transition-[margin,opacity] duration-[var(--duration-emphasized)] ease-emphasized focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
         "group-data-[collapsible=icon]:-mt-8 group-data-[collapsible=icon]:opacity-0",
         className
       )}
@@ -567,6 +565,7 @@ function SidebarGroupAction({
       data-slot="sidebar-group-action"
       data-sidebar="group-action"
       className={cn(
+        // Left as legacy: the app renders no group action, so its stock shadcn offsets and radius stay as shipped.
         "text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground absolute top-3.5 right-3 flex aspect-square w-5 items-center justify-center rounded-md p-0 outline-hidden transition-transform duration-[var(--duration-quick)] ease-out focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
         // Increases the hit area of the button on mobile.
         "after:absolute after:-inset-2 md:after:hidden",
@@ -614,14 +613,10 @@ function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
   )
 }
 
-// Pill nav (DESIGN.md > Shapes: nav items take the pill radius).
-//
-// The active row deliberately declares NO background here. Its fill is painted
-// by <SidebarNavIndicator>, a single element per group that translates between
-// rows so the state slides rather than appears (Motion Study spec 3). The button
-// keeps only the ink and weight change, which is also the grayscale-safe half of
-// the active state — so if the indicator never renders, the active row is still
-// unambiguous. Nothing here is load-bearing on the animation.
+// Pill nav (DESIGN.md > Shapes: nav items take the pill radius). The active row declares no
+// background: its fill is painted by <SidebarNavIndicator>, one element per group that
+// translates between rows. The button keeps only the ink and weight change, the
+// grayscale-safe half of the active state, so the row stays unambiguous without the indicator.
 const sidebarMenuButtonVariants = cva(
   "peer/menu-button relative flex w-full items-center gap-3 overflow-hidden rounded-pill px-4 text-left text-sm outline-hidden ring-sidebar-ring transition-[color,background-color,font-weight] duration-(--duration-quick) ease-quick hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 group-has-data-[sidebar=menu-action]/menu-item:pr-11 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:bg-transparent data-[active=true]:font-semibold data-[active=true]:text-on-primary-container data-[active=true]:hover:bg-transparent data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground group-data-[collapsible=icon]:size-(--sidebar-icon-row)! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0! group-data-[collapsible=icon]:[&>:not(:first-child)]:sr-only! [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0",
   {
@@ -632,9 +627,9 @@ const sidebarMenuButtonVariants = cva(
           "bg-background shadow-[0_0_0_1px_hsl(var(--sidebar-border))] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:shadow-[0_0_0_1px_hsl(var(--sidebar-accent))]",
       },
       size: {
-        // 42px: the deck's 11px vertical inset around a 20px glyph. Comfortably
-        // past the 40px touch floor for roadside tablet use.
-        default: "h-[2.625rem] text-sm",
+        // The control family's height: 40px, a 10px inset around a 20px glyph, and the 44px
+        // touch floor on a coarse pointer (roadside tablet use). The same steps as the rail's round rows.
+        default: "h-10 pointer-coarse:h-11 text-sm",
         sm: "h-9 text-xs",
         lg: "h-14 text-sm group-data-[collapsible=icon]:p-0!",
       },
@@ -722,8 +717,9 @@ function SidebarMenuAction({
         // Offset from the TOP of the menu item, keyed to the row height, never
         // top-1/2: the item grows to contain the expanded sub-list, so centring
         // against it drops the chevron onto the first sub-row when open.
-        // (42-24)/2 = 9px for default, (36-24)/2 = 6px for sm, (56-24)/2 = 16px.
-        "peer-data-[size=default]/menu-button:top-[0.5625rem]",
+        // (40-24)/2 = 8px for default, 10px at its 44px coarse height; (36-24)/2 = 6px for sm,
+        // (56-24)/2 = 16px. The 6 and 10px offsets are centring arithmetic, not spacing steps.
+        "peer-data-[size=default]/menu-button:top-2 pointer-coarse:peer-data-[size=default]/menu-button:top-2.5",
         "peer-data-[size=sm]/menu-button:top-1.5",
         "peer-data-[size=lg]/menu-button:top-4",
         "group-data-[collapsible=icon]:hidden",
@@ -745,6 +741,7 @@ function SidebarMenuBadge({
       data-slot="sidebar-menu-badge"
       data-sidebar="menu-badge"
       className={cn(
+        // Left as legacy: the app renders no menu badge, so its stock shadcn offsets and radius stay as shipped.
         "text-sidebar-foreground pointer-events-none absolute right-1 flex h-5 min-w-5 items-center justify-center rounded-md px-1 text-xs font-medium tabular-nums select-none",
         "peer-hover/menu-button:text-sidebar-accent-foreground peer-data-[active=true]/menu-button:text-sidebar-accent-foreground",
         "peer-data-[size=sm]/menu-button:top-1",
@@ -775,12 +772,12 @@ function SidebarMenuSkeleton({
     <div
       data-slot="sidebar-menu-skeleton"
       data-sidebar="menu-skeleton"
-      className={cn("flex h-8 items-center gap-2 rounded-md px-2", className)}
+      className={cn("flex h-8 items-center gap-2 rounded-pill px-2", className)}
       {...props}
     >
       {showIcon && (
         <Skeleton
-          className="size-4 rounded-md"
+          className="size-4 rounded-inline"
           data-sidebar="menu-skeleton-icon"
         />
       )}
@@ -804,8 +801,9 @@ function SidebarMenuSub({ className, ...props }: React.ComponentProps<"ul">) {
       data-sidebar="menu-sub"
       className={cn(
         // sidebar-07 rail: a 1px neutral line from the centre of the parent glyph
-        // (16px inset + 10px); the offsets keep sub-labels within 2px of the parent label.
-        "border-sidebar-border ml-[1.5625rem] flex min-w-0 flex-col gap-0.5 border-l py-1 pl-1.5",
+        // (16px inset + 10px, 25px puts the 1px line on the glyph's centre); then 1px + 8px + the
+        // sub-row's 12px inset keeps sub-labels within 2px of the parent label. Sub-rows sit 4px apart.
+        "border-sidebar-border ml-[1.5625rem] flex min-w-0 flex-col gap-1 border-l py-1 pl-2",
         "group-data-[collapsible=icon]:hidden",
         className
       )}
@@ -848,11 +846,9 @@ function SidebarMenuSubButton({
       data-size={size}
       data-active={isActive}
       className={cn(
-        // Sub-rows are pills too, one step quieter: shorter, lighter ink, and a
-        // neutral active fill rather than the brand container. Only one row in
-        // the sidebar wears primary-container at a time, and it belongs to the
-        // section you are in, not the page within it.
-        "text-sidebar-foreground/75 ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-foreground active:bg-sidebar-accent active:text-sidebar-foreground [&>svg]:text-sidebar-accent-foreground flex h-9 pointer-coarse:h-11 min-w-0 items-center gap-2 overflow-hidden rounded-pill px-3.5 outline-hidden transition-[color,background-color] duration-(--duration-quick) ease-quick focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0",
+        // Sub-rows are pills one step quieter: shorter, lighter ink, and a neutral active fill,
+        // because only one row at a time wears primary-container (the section you are in).
+        "text-sidebar-foreground/75 ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-foreground active:bg-sidebar-accent active:text-sidebar-foreground [&>svg]:text-sidebar-accent-foreground flex h-9 pointer-coarse:h-11 min-w-0 items-center gap-2 overflow-hidden rounded-pill px-3 outline-hidden transition-[color,background-color] duration-(--duration-quick) ease-quick focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0",
         "data-[active=true]:bg-surface-container-high data-[active=true]:font-medium data-[active=true]:text-sidebar-foreground",
         size === "sm" && "text-xs",
         size === "md" && "text-sm",

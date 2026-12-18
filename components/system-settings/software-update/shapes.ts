@@ -55,8 +55,8 @@ export const CARD_GRID_SOLO = "grid grid-cols-1";
 /** One grid cell. Each card cascades on its own step, so it needs a wrapper. */
 export const CARD_CELL = "flex min-w-0 flex-col";
 
-/** The 42px control height the skeleton placeholders compose from. */
-const CONTROL_HEIGHT = "h-[2.625rem]";
+/** The control height (40px, 44px coarse) the skeleton placeholders compose from. */
+const CONTROL_HEIGHT = "h-10 pointer-coarse:h-11";
 
 /** The lucide glyph inside an action pill. */
 export const PILL_GLYPH = "size-4";
@@ -72,15 +72,10 @@ export const SPIN = "motion-safe:animate-spin";
 // -----------------------------------------------------------------------------
 
 /**
- * The ring itself — 3px of full-strength `--ring` over a 2px gap. The gap is
- * what makes the ring visible on a filled control, where the ring is the same
- * colour as the fill.
- *
- * The GAP'S COLOUR IS THE HOST'S GROUND, never always the page canvas: light
- * mode hides the difference (`--background` 0.985 against `--surface` 1.0), but
- * dark mode paints a visibly darker halo (0.12 against 0.17, and two steps off
- * against a `surface-container` row group). `banner.tsx` solves the same
- * problem per tone; these four are this surface's four grounds.
+ * The ring: 3px of full-strength `--ring` over a 2px gap, which keeps it visible on a
+ * filled control. The gap takes the HOST's ground, not always the page canvas: dark
+ * mode paints a visibly darker halo (0.12 against 0.17). These four are this surface's
+ * four grounds, as `banner.tsx` does per tone.
  */
 const FOCUS_RING_BASE =
   "focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-offset-2";
@@ -233,16 +228,14 @@ export const NOTICE = {
 // The version delta strip
 // -----------------------------------------------------------------------------
 
-/**
- * The anchor card's opening line: what is installed, what is offered.
- *
- * A COLUMN until the card can seat the two versions side by side, which is why
- * the arrow carries its rotation in the resting state and drops it at the flip.
- * `VALUE_NEXT` is the only colour in the strip (the Data-Ink Rule).
- */
 /** The strip arrow's 20px box, shared with its own skeleton. */
 const DELTA_ARROW_SIZE = "size-5";
 
+/**
+ * The anchor card's opening line: what is installed, what is offered. A column
+ * until the card can seat both versions side by side, so the arrow rests rotated
+ * and drops it at the flip. `VALUE_NEXT` is the only colour (the Data-Ink Rule).
+ */
 export const DELTA = {
   ROOT: "flex flex-col gap-3.5 rounded-tile bg-surface-container px-[1.375rem] py-[1.125rem] @2xl/card:flex-row @2xl/card:items-center @2xl/card:gap-5",
   SLOT: "flex min-w-0 flex-col gap-1",
@@ -259,14 +252,13 @@ export const DELTA = {
 // The step ladder
 // -----------------------------------------------------------------------------
 
-/**
- * Four rows that are ALWAYS rendered. At rest all four are pending, which is
- * how the reboot becomes visible before the user commits; a run changes tone in
- * place so nothing mounts and nothing moves.
- */
 /** The ladder disc's 40px box, shared with its own skeleton. */
 const STEP_DISC_SIZE = "size-10";
 
+/**
+ * Four rows that are always rendered. At rest all four are pending, so the reboot
+ * is visible before the user commits; a run changes tone in place.
+ */
 export const LADDER = {
   GROUP: "flex flex-col gap-0.5 rounded-tile bg-surface-container p-1.5",
   ROW: "flex items-center gap-3 rounded-field px-4 py-3 transition-[background-color,color] duration-[var(--duration-standard)] ease-standard",
@@ -578,10 +570,8 @@ const LINE = {
 } as const;
 
 /**
- * Every placeholder reads its geometry from the loaded view's own constant, so
- * a height cannot drift out from under its skeleton. The band's skeleton wears
- * the real `TILE.ROOT` and the ladder's wears `LADDER.ROW`, which is why
- * neither has a box mirror here.
+ * Placeholders read their geometry from the loaded view's own constants, so a height
+ * cannot drift from its skeleton; the band and the ladder wear the real boxes.
  */
 export const SKELETON = {
   TILE: {
@@ -594,7 +584,7 @@ export const SKELETON = {
     TITLE: `${LINE.LABEL} w-44`,
     DESC: `${LINE.DETAIL} w-72 max-w-full`,
   },
-  /** The header's action pill. Absent, the head jumps by 42px plus its gap. */
+  /** The header's action pill. Absent, the head jumps by a control height plus its gap. */
   ACTION: `${CONTROL_HEIGHT} w-36 rounded-pill`,
   /** The delta strip, worn inside the real `DELTA.ROOT`. */
   DELTA: {

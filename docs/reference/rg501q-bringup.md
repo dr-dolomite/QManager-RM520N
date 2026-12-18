@@ -7,9 +7,8 @@
 > ## ✅ ACCESS HAS CHANGED — this document's transport is obsolete (2026-08-25)
 >
 > **The RG501Q-EU is now reachable over SSH at `192.168.120.1`**, with the same
-> user and password as the RM520N-GL (`.env`: `RG501Q_IP` / `RG501Q_SSH_USER` /
-> `RG501Q_SSH_PASSWORD`). Verified live: `RG501QEU_VD` / `SDX55` / serial
-> `b7e3d6f1` / BusyBox 1.29.3, with QManager `v0.1.14-draft` installed.
+> user and password as the RM520N-GL, and agents reach it through the `qm-device` tools
+> (`device: rg501q`). Verified live: `RG501QEU_VD` / `SDX55` / BusyBox 1.29.3, with QManager `v0.1.14-draft` installed.
 >
 > Two of this document's load-bearing statements are therefore **no longer true**:
 >
@@ -25,7 +24,7 @@
 > **Everything else in this file stands** — the measurements were correct when
 > taken; only the transport that carried them and the one IP have changed.
 
-Device: adb serial `b7e3d6f1`, uid=0 root shell. All commands read-only.
+Device: adb serial `<rg501q-unit>`, uid=0 root shell. All commands read-only.
 Comparison column is RM520N-GL as documented in `docs/reference/platform-matrix.md`.
 
 ## Identity

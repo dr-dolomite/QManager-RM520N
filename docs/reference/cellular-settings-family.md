@@ -79,7 +79,7 @@ A comment correction rode along: `shapes.ts` claimed the basic-settings page hel
 
 ### Rows stay neutral, dirty or not — the delta chip is the sole indicator
 
-> ⚠️ WARNING: **Retired 2026-08-30.** Until then, a setting row with an unsaved edit got `bg-primary-container text-on-primary-container` — "promotion", reasoned as *the brand acting*. That reasoning was sound on its own, but it duplicated a signal the row already carried: `SETTING_ROW_DIRTY.DELTA_CHIP` ("SIM 1 → SIM 2") is itself `bg-primary`, so a dirty row said "this is pending" twice — once on the chip, once again on its own body. User-flagged on `/cellular/settings`'s SIM Slot row and closed product-wide (all five routes share `SETTING_ROW`), per Product Principle 4 rather than as a one-page exception. See [DESIGN.md](../../DESIGN.md)'s Migration Deltas for the landed entry.
+> ⚠️ WARNING: **Retired 2026-08-30.** Until then, a setting row with an unsaved edit got `bg-primary-container text-on-primary-container` — "promotion", reasoned as *the brand acting*. That reasoning was sound on its own, but it duplicated a signal the row already carried: `SETTING_ROW_DIRTY.DELTA_CHIP` ("SIM 1 → SIM 2") is itself `bg-primary`, so a dirty row said "this is pending" twice — once on the chip, once again on its own body. User-flagged on `/cellular/settings`'s SIM Slot row and closed product-wide (all five routes share `SETTING_ROW`), per Product Principle 4 rather than as a one-page exception. See [DESIGN.md](../../../../docs/product/DESIGN.md)'s Migration Deltas for the landed entry.
 >
 > Rows now render identically in both states. `dirty` still exists on `SettingRow` — it gates the chip's text and a `data-dirty` attribute — but no longer touches the row's own classes. **Re-verified 2026-08-31:** no `SETTING_ROW_DIRTY.ROOT` or `_ON_FILL` symbol survives anywhere in `components/cellular/settings/`. The last in-tree *justification* referencing the promotion — `apn-settings-card.tsx`'s comment explaining why its validation error is a filled chip — was corrected in the same pass: the chip stays, but because it is a message the user must act on to proceed and a filled `destructive-container` declares its own ink pair, not because a row underneath it might promote.
 
@@ -102,7 +102,7 @@ Two invariants the chip carries regardless of hue:
 
 ### `FIELD_SHELL` and `SELECT_TRIGGER`
 
-Free-text fields on this family are the `Input` primitive carrying `FIELD_SHELL`; dropdowns are `SelectTrigger` carrying `SELECT_TRIGGER`. Both constants are layout and voice only: the primitives own the 42px height, the `rounded-field` radius and the fill. Inside a `ROW_GROUP` (`surface-container`) the call site passes `host="container"` (DESIGN.md > The Field-Step Rule).
+Free-text fields on this family are the `Input` primitive carrying `FIELD_SHELL`; dropdowns are `SelectTrigger` carrying `SELECT_TRIGGER`. Both constants are layout and voice only: the primitives own the 40px height (44px on a coarse pointer), the 12px `rounded-field` radius and the fill. Inside a `ROW_GROUP` (`surface-container`) the call site passes `host="container"` (`../../../../docs/product/DESIGN.md` > The Field-Step Rule).
 
 `FIELD_SHELL` restates the type size as `md:text-[0.84375rem]`. `Input` ships `md:text-sm`, and `tailwind-merge` de-duplicates per modifier, so an unprefixed size cannot displace it: without the `md:` restatement the field renders 14px above a 768px viewport while every sibling renders 13.5px.
 
@@ -233,6 +233,8 @@ type ApnActionResult =
 ### A save whose response the attach cycle killed is not a failure
 
 Every write on this endpoint runs a full attach cycle — the backend brackets `AT+CGDCONT` in `AT+COPS=2` / `AT+COPS=0`. On the RM520N-GL that cycle **drops the `eth0` link for about four seconds**, so a CGI running it inline finishes its work and then has no route left to answer over. `fetch` rejects with a `TypeError` for a write that **landed**.
+
+On the RM520N-GL, `AT+COPS=0` returns OK in about 0.16 s, but registration completes 1.3 to 4 s later. A check of a new attach must poll `+CEREG` or `AT+CGCONTRDP` rather than trust the OK.
 
 `save()` could not tell that apart from a refusal, so the card fired `toast.error("Failed to save APN settings")` over a successful save — and, worse, skipped `scheduleReconcile()`, leaving the page asserting the old APN indefinitely. `deactivate()` carried the identical defect: it runs `apn_apply_write <cid> <pdp> "" 1`, the same cycle.
 
@@ -365,7 +367,7 @@ The route was the last in the family still outside the finalized language. What 
 >
 > ⚠️ **Do not write a stand-in between the brackets in prose here.** Tailwind v4 auto-detects content and scans **every non-gitignored file** in this repo — not merely `docs/` and `scripts/` — so a `duration-` utility written with a placeholder where the token name belongs becomes a real utility candidate. A placeholder on its own only costs a dead rule; put one inside a `var()` and the whole stylesheet stops parsing, and `next dev` returns **500 on every page** until a cold restart. This warning previously contained exactly that spelling and was doing exactly that. Name the tokens individually (`-quick` / `-standard` / `-emphasized`) instead, and see [tailwind-prose-hazard.md](tailwind-prose-hazard.md) for the four fatal families and why `next build` was never silent about them.
 
-> ⚠️ WARNING: **`BREAKDOWN.GRID` steps at `@md/card`, not `@2xl/card`, and that is load-bearing.** The workbench card lives in the *narrow* half of `WORKBENCH_SPLIT` — roughly 40 % of the content column — so a 672 px step never fired at any realistic window width and the three cells shipped stacked while looking deliberate. Costed against the column it actually lives in, per [DESIGN.md](../../DESIGN.md) > The Grid-Step-Costing Rule.
+> ⚠️ WARNING: **`BREAKDOWN.GRID` steps at `@md/card`, not `@2xl/card`, and that is load-bearing.** The workbench card lives in the *narrow* half of `WORKBENCH_SPLIT` — roughly 40 % of the content column — so a 672 px step never fired at any realistic window width and the three cells shipped stacked while looking deliberate. Costed against the column it actually lives in, per [DESIGN.md](../../../../docs/product/DESIGN.md) > The Grid-Step-Costing Rule.
 
 > ℹ️ NOTE: **`REVEAL` carries its own reduced-motion guard, and new work here should copy that, not `RATE_CEILING`.** A CSS grid transition is neither transform nor opacity, so `<MotionConfig reducedMotion="user">` cannot see it. `RATE_CEILING.PANEL_MOTION` plugs the hole by making every consumer call `useMotionReduced()` and drop the class — which works and is one `cn()` away from being forgotten. `REVEAL.ROOT` instead prefixes its transition with `motion-safe:`, the `@custom-variant` globals.css redefines to honour the sidebar's Animations preference in **both** directions. The consumer cannot omit it.
 
@@ -383,7 +385,7 @@ Four changes, one root cause between the first two.
 
 #### The height lock is back, and `CARD_BODY_FILL` is what pays for it
 
-`items-start` is gone by explicit request: the two columns now match. That is normally a split by **symmetry**, which [DESIGN.md](../../DESIGN.md) > Layout names as a defect, and what makes it survivable here is arithmetic rather than taste — measured at a 1500 px viewport, the left column runs 641 px against the workbench's 640 px.
+`items-start` is gone by explicit request: the two columns now match. That is normally a split by **symmetry**, which [DESIGN.md](../../../../docs/product/DESIGN.md) > Layout names as a defect, and what makes it survivable here is arithmetic rather than taste — measured at a 1500 px viewport, the left column runs 641 px against the workbench's 640 px.
 
 > ℹ️ NOTE: **The lock's cost is real, and it moved rather than vanished.** The two content changes below shorten the workbench by roughly 130 px, so the shorter column is now the right one and it carries ~90 px of slack with a number in the check field (~135 px with the field empty). `CARD_BODY_FILL` spends that deliberately: `BODY` on `CardContent` claims the growth (`Card` is already `flex flex-col`) and `TAIL` anchors the card's standing footnote to the bottom edge, so the slack becomes the space between the work and its caveat instead of dead canvas under both. It is **one** elastic zone on purpose — distributing it across the card's own gaps would make one card's internal rhythm change with the height of a card in the next column, which is off the fixed spacing scale.
 >
@@ -399,7 +401,7 @@ The row now reveals only for the **Custom code** option, which is the one case w
 
 Copy and "Look up online" sat on a second row under the field. Neither is a decision, both operate on the value above them, and stacked they read as a toolbar for the whole section rather than as two things you can do to *this* number. They are now addons inside the field itself — the outbound link leads, the number is the content, copy closes.
 
-`CHECK_GROUP.ROOT` draws the canon field by hand as a SHELL (DESIGN.md > The Field-Step Rule): 42px, `rounded-field`, a transparent border and `bg-surface-container` on the card host. The group carries the fill and the focus ring; the raw `<input>` inside (`CHECK_GROUP.INPUT`) is transparent.
+`CHECK_GROUP.ROOT` draws the canon field by hand as a SHELL (`../../../../docs/product/DESIGN.md` > The Field-Step Rule): 40px (44px on a coarse pointer), `rounded-field`, a transparent border and `bg-surface-container` on the card host. The group carries the fill and the focus ring; the raw `<input>` inside (`CHECK_GROUP.INPUT`) is transparent. The lead inside is 32px (on a coarse pointer too), inset 4px from the left edge.
 
 Three things about it are load-bearing:
 

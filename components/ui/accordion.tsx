@@ -1,3 +1,5 @@
+// Accordion primitive (Radix).
+
 "use client"
 
 import * as React from "react"
@@ -35,6 +37,7 @@ function AccordionTrigger({
       <AccordionPrimitive.Trigger
         data-slot="accordion-trigger"
         className={cn(
+          // Left as legacy: the canon names no role radius for this, so it waits for its own decision.
           "focus-visible:border-ring focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background flex flex-1 items-start justify-between gap-4 rounded-md py-4 text-left text-sm font-medium transition-all duration-[var(--duration-quick)] ease-out outline-none hover:cursor-pointer focus-visible:ring-[3px] disabled:pointer-events-none disabled:opacity-50 [&[data-state=open]>svg]:rotate-180",
           className
         )}

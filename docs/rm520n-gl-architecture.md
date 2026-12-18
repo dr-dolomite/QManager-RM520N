@@ -220,6 +220,7 @@ No SELinux, no AppArmor (systemd built `-APPARMOR -SELINUX`). Cgroups are **hybr
 These are issues observed on a running device; they should be fixed in code or tracked separately.
 
 - **`qmanager-firewall.service` uses a dedicated `QMANAGER_FW` user chain** (since 2026-05). Probe-validated layout: `iptables -L QMANAGER_FW -n -v` is the single source of truth; `INPUT` carries one `-j QMANAGER_FW` jump and nothing else QManager-owned. The script also drains pre-chain orphan rules (e.g. legacy `DROP -i rmnet_data0`) on every `start`/`stop` so upgrades self-heal. See `docs/BACKEND.md` §14 for the full pattern.
+- **The INPUT chain policy is `ACCEPT`** for IPv4 and IPv6. The web-UI ports are gated only by the `QMANAGER_FW` chain and the `rmnet_data0` DROP rules, never by a default-deny.
 - **`qmanager-imei-check.service` is in `failed` state** on the dev device alongside expected OEM service failures (`pcie-diag`, `pcie`, `ql_ctcc_selfreg`, `r8168`). Worth investigating whether this is environmental or a real regression.
 - **Doc claim `/etc/ is tmpfs` / `/etc is read-only rootfs`** is wrong. Probing shows `/dev/ubi2_0 on /etc type ubifs (rw,...)`, i.e. `/etc` is its **own persistent read-write UBIFS volume** (the same `ubi2_0` pool as `/usrdata` and `/opt`), separate from the read-only rootfs `/` (`ubi0`). Files written under `/etc` (for example `/etc/localtime`, `/etc/qmanager/`, `/etc/data/dnsmasq.conf`) persist across reboot with no rootfs remount. Only specific single-file subpaths (`/etc/machine-id`) are tmpfs-backed. Code that relies on `/etc/` being volatile, or on remounting the rootfs to write `/etc`, should be re-checked. **Status: re-confirmed by reboot probe on 2026-08-10 and the rest of this document has been corrected to match** — this finding sat here contradicting the tables above it for months.
 - **Kernel version is `5.4.210-perf`** on the probed device, not `5.4.180` as older docs say. Update references when convenient.
@@ -317,7 +318,7 @@ Entware provides the package management layer on the RM520N-GL. It is the equiva
 > QManager's own server) — see the Complete Boot Sequence section below and
 > [`docs/reference/platform-matrix.md`](./reference/platform-matrix.md).
 >
-> **The RM520N-GL is confirmed exposed** (measured 2026-08-25, serial `61368cd2`):
+> **The RM520N-GL is confirmed exposed** (measured 2026-08-25, serial `<rm520n-unit>`):
 > all four preconditions are present, and on the captured boot `rc.unslung` started
 > at 30.055s while QManager's `lighttpd.service` was inside a 4.4s `ExecStartPre`
 > window (activating 30.692s, main process 35.123s). The transient `lighttpd -tt`
@@ -750,7 +751,7 @@ unit cannot start.
 > mechanism, measured timeline and current status: **F8** in
 > [`docs/reference/platform-matrix.md`](./reference/platform-matrix.md).
 
-**Measured RM520N-GL boot ordering (2026-08-25, serial `61368cd2`).** The tables
+**Measured RM520N-GL boot ordering (2026-08-25, serial `<rm520n-unit>`).** The tables
 above describe what the units *declare*; this is what one real boot on the reference
 device actually did. Times are monotonic — seconds since kernel boot — because these
 devices have no battery RTC and their wall clock is still 1970 here.

@@ -1,30 +1,8 @@
 #!/bin/sh
-# =============================================================================
-# qmanager_watchcat — QManager Connection Health Watchdog
-# =============================================================================
-# A pure state machine that monitors internet health by reading the ping
-# daemon's output and executes tiered recovery actions when connectivity
-# is lost. It NEVER pings on its own.
-#
-# States: MONITOR → SUSPECT → RECOVERY → COOLDOWN → (back to MONITOR)
-#         LOCKED (maintenance mode — sleeps until lock removed)
-#
-# Escalation Tiers:
-#   Tier 1: Network deregister/reregister (AT+COPS=2/0)
-#   Tier 2: Radio toggle (AT+CFUN=0/1) — skipped if tower lock active
-#   Tier 3: SIM failover (AT+QUIMSLOT) — Golden Rule sequence
-#   Tier 4: System reboot — token bucket: max N/hour, auto-disables
-#
-# Data flow:
-#   Reads:  /tmp/qmanager_ping.json (from ping daemon, via conn_state.sh)
-#   Writes: /tmp/qmanager_watchcat.json (for poller consumption)
-#           /etc/qmanager/qmanager_sim_failover (on Tier 3 success)
-#           /tmp/qmanager_recovery_active (during any recovery)
-#           /usrdata/qmanager/crash.log (Tier 4 reboot log, root-owned)
-#
-# Install location: /usr/bin/qmanager_watchcat
-# Dependencies: jq, qcmd, qlog.sh, events.sh
-# =============================================================================
+# qmanager_watchcat: connection watchdog. A state machine over the ping daemon's
+# verdict (it never pings itself) that climbs a 4-tier recovery ladder:
+# re-register, radio toggle, SIM failover, reboot (capped per hour).
+# Design and file contracts: docs/reference/connection-watchdog.md.
 
 # --- Logging -----------------------------------------------------------------
 # Guarded with -f: BusyBox ash exits when `.` cannot find its file.
@@ -161,6 +139,7 @@ CFG_PRIMARY_RECHECK_INTERVAL=30
 BOOT_SETTLE=30
 MODEM_WAIT_TIMEOUT=60
 SIM_SETTLE_SECS=90
+TIER4_REBOOT_WAIT=90
 
 # --- State Variables ---------------------------------------------------------
 state="monitor"
@@ -364,11 +343,8 @@ _wd_clock_sane() {
     [ "$y" -ge 2025 ]
 }
 
-# Count WATCHDOG (tier4_escalation) reboots in the last hour from crash.log.
-# The log is shared with user/scheduled reboots and skips; those never count.
-# Sane clock: rolling hour. 1970 clock (pre-NITZ/NTP): the window cannot be
-# evaluated, so count the clockless Tier-4 rows written since the last
-# real-dated row of any kind — earlier outages' rows stop counting.
+# Count this hour's tier4_escalation rows in crash.log; other rows never count.
+# On a 1970 clock, count clockless Tier-4 rows since the last real-dated row.
 count_recent_reboots() {
     if [ ! -f "$CRASH_LOG" ]; then
         reboots_this_hour=0
@@ -414,18 +390,33 @@ wd_ledger_tick() {
     fi
 }
 
-# Wait for modem to respond to AT commands after recovery action
+# One AT probe with a capped wait; a stuck broker can otherwise hold qcmd for minutes.
+modem_answers() {
+    QCMD_WAIT_MS=5000 qcmd 'AT' >/dev/null 2>&1
+}
+
+_wd_uptime() {
+    local up _rest
+    { read -r up _rest < /proc/uptime; } 2>/dev/null
+    up="${up%%.*}"
+    case "$up" in ''|*[!0-9]*) up=0 ;; esac
+    echo "$up"
+}
+
+# Wait for the modem to answer AT, up to MODEM_WAIT_TIMEOUT seconds of uptime.
 wait_for_modem() {
-    local elapsed=0
-    while [ "$elapsed" -lt "$MODEM_WAIT_TIMEOUT" ]; do
-        if qcmd 'AT' >/dev/null 2>&1; then
-            qlog_info "Modem responsive after ${elapsed}s"
+    local start now
+    start=$(_wd_uptime)
+    now="$start"
+    while [ $((now - start)) -lt "$MODEM_WAIT_TIMEOUT" ]; do
+        if modem_answers; then
+            qlog_info "Modem responsive after $((now - start))s"
             return 0
         fi
         sleep 5
-        elapsed=$((elapsed + 5))
+        now=$(_wd_uptime)
     done
-    qlog_error "Modem unresponsive after ${MODEM_WAIT_TIMEOUT}s"
+    qlog_error "Modem unresponsive after $((now - start))s"
     return 1
 }
 
@@ -437,24 +428,8 @@ execute_tier1() {
     qlog_info "TIER 1: Re-register to network (AT+COPS)"
     append_event "watchcat_recovery" "Re-registering to network" "warning"
 
-    # Raise the shared recovery flag WITH our PID, falling back to a bare
-    # touch. Both halves are load-bearing:
-    #   - The PID lets qmanager_profile_apply judge the flag on its own merits
-    #     (live owner / dead owner / aged-out) instead of special-casing an
-    #     empty file as "some foreign owner, never touch".
-    #   - The `touch` fallback is NOT defensive padding. Watchcat runs as root,
-    #     and if a www-data qmanager_profile_apply already created this flag,
-    #     root's redirect is REFUSED by fs.protected_regular=1 (a world-
-    #     writable sticky dir refuses an O_CREAT write unless you own the file
-    #     or the file is owned by the directory's owner — /tmp is root's, and
-    #     there is no root override). `touch` on that same file still succeeds,
-    #     because stamping mtime only needs CAP_FOWNER. The flag's EXISTENCE is
-    #     the actual signal every consumer reads, so without the fallback this
-    #     change would be a regression: root would fail to raise recovery
-    #     suppression at all.
-    # Known residual, out of scope: if we join a flag a www-data APN bracket
-    # already owns, that bracket clears it at its end and our suppression stops
-    # early. Fixing that needs a multi-owner protocol, not a bigger flag.
+    # The PID lets profile_apply judge the flag's owner. touch is the fallback when a
+    # www-data copy exists: fs.protected_regular refuses root's O_CREAT write to it.
     printf '%s\n' "$$" > "$RECOVERY_FLAG" 2>/dev/null || touch "$RECOVERY_FLAG"
     qcmd 'AT+COPS=2' 2>/dev/null
     sleep 2
@@ -478,9 +453,27 @@ execute_tier2() {
     qlog_info "TIER 2: Toggling radio (AT+CFUN=0/1)"
     append_event "watchcat_recovery" "Toggling radio" "warning"
 
-    # PID write + touch fallback — see execute_tier1 for why the fallback is
-    # required, not decorative.
+    # PID write + touch fallback — see execute_tier1.
     printf '%s\n' "$$" > "$RECOVERY_FLAG" 2>/dev/null || touch "$RECOVERY_FLAG"
+
+    # Tier 1's AT+COPS can leave the AT channel resyncing; CFUN=0 then fails at once.
+    if ! modem_answers && ! wait_for_modem; then
+        qlog_error "TIER 2: AT channel down, radio not toggled"
+        return 0  # action attempted, enter cooldown
+    fi
+    # Rechecked right before CFUN=0: the probe or the wait can take up to a minute.
+    if tower_lock_active; then
+        qlog_warn "TIER 2 SKIPPED: tower lock active"
+        return 1
+    fi
+    if check_locked; then
+        qlog_warn "TIER 2: maintenance lock active, radio not toggled"
+        return 0
+    fi
+    if [ "$recovery_reason" = "unreachable" ] && conn_state_read && conn_state_is_up; then
+        qlog_info "TIER 2: internet back, radio not toggled"
+        return 0
+    fi
 
     local result
     result=$(qcmd 'AT+CFUN=0' 2>/dev/null)
@@ -528,10 +521,7 @@ execute_tier3() {
     # Save original slot for potential fallback
     original_sim_slot="$current_slot"
 
-    # Capture the ORIGINAL slot's ICCID (3x1s retry) BEFORE detaching, so the
-    # failover file records an honest original_iccid instead of a hard-coded
-    # "". Best-effort: if unreadable after 3 tries, leave it "" and continue
-    # — never block the swap on this.
+    # Original slot's ICCID, read before detaching. Best effort: never blocks the swap.
     local _orig_iccid_raw _orig_try
     original_sim_iccid=""
     for _orig_try in 1 2 3; do
@@ -566,30 +556,15 @@ execute_tier3() {
         return 0
     fi
 
-    # Read-back verify the slot actually landed BEFORE trusting it —
-    # AT+QUIMSLOT=N can return OK while the modem silently stays on the old
-    # slot under qcmd lock contention. Fall through to the existing fallback
-    # machinery on a verify failure; do not add a second write-retry here.
+    # AT+QUIMSLOT=N can return OK yet stay on the old slot; verify before trusting it.
     if ! verify_quimslot "$CFG_BACKUP_SIM_SLOT" >/dev/null 2>&1; then
         qlog_error "TIER 3: QUIMSLOT read-back never confirmed slot $CFG_BACKUP_SIM_SLOT, falling back"
         sim_failover_fallback
         return 0
     fi
 
-    # Verify SIM presence. qcmd never writes the literal string "ERROR" to
-    # stdout (failure = exit status + stderr, empty stdout), so
-    # `grep -q 'ERROR'` against stdout here could never match — a rejected
-    # or absent SIM read always fell through as "SIM present" and the "no
-    # SIM in backup slot" fallback below has never actually run in
-    # production. rc is captured immediately, before anything else touches
-    # $?.
-    #
-    # AT+CPIN? right after AT+CFUN=1 can legitimately answer +CME ERROR: 14
-    # ("SIM busy") while SIM init is still running — wait_for_modem only
-    # waits for bare AT to answer, which happens well before that. A single
-    # failed read here is therefore routine, not proof the slot is empty.
-    # Retry 3x (1s apart), mirroring the ICCID retry above in this same
-    # function (see _orig_try).
+    # qcmd fails by exit status, never "ERROR" on stdout. Right after CFUN=1 the SIM
+    # can still answer "SIM busy" (+CME ERROR: 14), so one failed read is retried.
     local cpin_result cpin_rc cpin_try
     cpin_result=""
     cpin_rc=1
@@ -606,10 +581,7 @@ execute_tier3() {
         return 0
     fi
 
-    # A non-empty response that isn't "+CPIN: READY" is a real "SIM present
-    # but not usable" state (PIN/PUK required, etc.) — log the actual state
-    # rather than asserting "No SIM", but still fall back since we cannot use
-    # a locked SIM.
+    # Present but not READY (PIN/PUK etc.): log the real state, then fall back.
     case "$cpin_result" in
         *'+CPIN: READY'*) ;;
         *)
@@ -655,11 +627,7 @@ sim_failover_fallback() {
         return
     fi
 
-    # Read-back verify the revert actually landed BEFORE trusting it — same
-    # rationale as the Tier-3 switch gate above. No further tier ladder exists
-    # from within a revert, so on verify-FAIL fall through to the same
-    # best-effort "manual check needed" handling as the modem-unresponsive
-    # case above (no second write-retry).
+    # Verify the revert landed, as for the switch; a failure here needs a manual check.
     if ! verify_quimslot "$original_sim_slot" >/dev/null 2>&1; then
         qlog_error "SIM failover fallback: QUIMSLOT read-back never confirmed revert to slot $original_sim_slot"
         append_event "sim_failover" "SIM revert not confirmed" "error"
@@ -727,12 +695,23 @@ execute_tier4() {
     last_recovery_time="$ts"
     last_recovery_tier=4
     total_recoveries=$((total_recoveries + 1))
-    write_state
+    write_state 600
     rm -f "$RECOVERY_FLAG"
 
-    # Reboot after flushing state
-    ( sleep 1 && run_reboot ) &
-    exit 0
+    # Foreground on purpose: a background reboot followed by exit is killed with
+    # this unit's cgroup. Shutdown stops us here; still alive means it failed.
+    local _rb_rc _rb_wait=0
+    run_reboot >/dev/null 2>&1
+    _rb_rc=$?
+    if [ "$_rb_rc" -eq 0 ]; then
+        while [ "$_rb_wait" -lt "$TIER4_REBOOT_WAIT" ]; do
+            sleep 5
+            _rb_wait=$((_rb_wait + 5))
+        done
+    fi
+    qlog_error "TIER 4: Reboot did not happen (rc=$_rb_rc, waited ${_rb_wait}s), returning to monitor"
+    append_event "watchcat_recovery" "Reboot failed" "error"
+    return 1
 }
 
 # =============================================================================
@@ -773,7 +752,7 @@ do_recovery() {
         1) execute_tier1; action_result=$? ;;
         2) execute_tier2; action_result=$? ;;
         3) execute_tier3; action_result=$? ;;
-        4) execute_tier4; action_result=$? ;;  # may not return (reboot/exit)
+        4) execute_tier4; action_result=$? ;;  # returns only if the reboot failed
     esac
 
     # Tier-3 misconfiguration (code 2): stop the ladder here — never
@@ -1020,10 +999,7 @@ main() {
     qlog_info "Reboots in last hour: $reboots_this_hour"
     wd_ssr_init
 
-    # Check for stale SIM failover state from before reboot, verifying the
-    # live slot matches what the file records. If the modem is on a
-    # different slot than recorded, clear the file rather than carry stale
-    # state forward.
+    # Resume a failover record only if the live slot still matches it; else clear it.
     if [ -f "$SIM_FAILOVER_FILE" ]; then
         local sf_active_val
         sf_active_val=$(jq -r '(.active) | if . == null then "false" else tostring end' "$SIM_FAILOVER_FILE" 2>/dev/null)
@@ -1087,10 +1063,9 @@ main() {
             if [ "$state" != "locked" ]; then
                 qlog_info "Entering LOCKED state (maintenance)"
                 state="locked"
-                # A maintenance lock can interrupt an in-progress cooldown
-                # (state gets overwritten to "locked" here without going
-                # through finish_cooldown), which would otherwise strand a
-                # nonzero retry count for the next cooldown episode.
+                # A lock can cut a cooldown short, skipping finish_cooldown's reset.
+                # Drop the recovery flag only if it is ours; profile_apply may own it.
+                [ "$(cat "$RECOVERY_FLAG" 2>/dev/null)" = "$$" ] && rm -f "$RECOVERY_FLAG"
                 cooldown_stale_retries=0
                 quality_breach_counter=0
                 wd_ssr_hold_clear

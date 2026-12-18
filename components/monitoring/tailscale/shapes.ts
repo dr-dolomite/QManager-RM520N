@@ -1,8 +1,8 @@
-import type { BadgeVariant } from "@/components/ui/badge";
-
 // Tailscale — the /monitoring/tailscale family's geometry and tone contract.
 // Restated from the Alerts and Latency siblings, never imported across families.
 // Skeletons read the same constants the loaded views do (Skeleton-Mirror).
+
+import type { BadgeVariant } from "@/components/ui/badge";
 
 // -----------------------------------------------------------------------------
 // Page shell
@@ -19,11 +19,10 @@ export const COLS =
 export const PILL_REST =
   "bg-surface-container text-on-surface-variant hover:bg-surface-container-high";
 
-/** The lucide glyph inside a pill. */
 export const PILL_GLYPH = "size-4";
 
 /** The `size="action"` Button height, so the rail's skeleton mirrors it. */
-const ACTION_HEIGHT = "h-[2.625rem]";
+const ACTION_HEIGHT = "h-10 pointer-coarse:h-11";
 
 /** The control rail. Wraps rather than scrolling. */
 export const RAIL = "flex flex-wrap items-center gap-2.5";

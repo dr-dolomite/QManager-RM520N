@@ -1,3 +1,5 @@
+// The Speedtest dialog: eleven states in one panel, held together by one colour contract.
+
 "use client";
 
 import * as React from "react";
@@ -49,80 +51,36 @@ import {
   type SpeedtestFinalResult,
 } from "@/types/speedtest";
 
-// =============================================================================
-// SpeedtestDialog — the "Candy Console", in the M3 tonal system
-// =============================================================================
-// Eleven states in one panel, and the thing that holds them together is a
-// COLOUR CONTRACT: one hue per measurement, held from the step chip to the live
-// meter to the result tile.
+// One hue per measurement, held from the step chip to the live meter to the result tile:
+//   Download -> Downlink Rose (`--downlink-*`), Upload -> Uplink Cyan (`--uplink-*`),
+//   Latency -> neutral, because latency has no direction.
+// A download figure is never cyan and an upload never rose, so a finished run reads without
+// labels; that is why the active chip's fill is a direction role, not a status role
+// (DESIGN.md > Identity-Chip Rule). Direction and radio are orthogonal (DESIGN.md > The
+// Direction-Is-Not-A-Radio Rule): blue is the 5G NR identity, the brand and "in progress",
+// violet is LTE, so neither may mean download or upload.
 //
-//   Download → Downlink Rose (`--downlink-*`)
-//   Upload   → Uplink Cyan  (`--uplink-*`)
-//   Latency  → neutral, because latency has no direction
+// Decisions worth keeping:
+//  1. The dialog can always be closed. The run is a detached process that `refreshStatus()`
+//     re-attaches to on reopen, so blocking the close protected nothing.
+//  2. The number never eases. Live Mbps/ms are mono with `tabular-nums`, repainted on the
+//     500ms poll with no tween, because a tweened figure misreports the modem. `TickGroup`
+//     and `useValueTick` are absent on purpose: a 700ms dip tuned for the ~3s dashboard poll
+//     would strobe at 500ms.
+//  3. The progress bar is data: `TrackBar` transitions `scaleX` linearly at the poll cadence.
+//  4. The step chips survive failure, via `resolveStepStates(phase, failedAt)`: "failed during
+//     upload, download finished" is diagnostic.
 //
-// A download figure is never cyan and an upload figure is never rose, in any
-// state. That is what lets someone glance at a finished run and know which
-// number is which without reading the labels — and it is why the active step
-// chip's fill is a DIRECTION role rather than a status role (DESIGN.md >
-// Identity-Chip Rule).
+// Display numerals (44px ping, 52px live throughput, 26px result tile) are off DESIGN.md's
+// ramp, which tops out at the 30px Display step. They are deliberate: for ~40 seconds this
+// surface's whole job is one number changing, and at 30px it competes with the dialog title.
+// They are scoped to this file; every other size is a documented step.
 //
-// 2026-08-16: this contract used to read `download -> primary blue`,
-// `upload -> Carrier Violet`, `latency -> Uplink Cyan`, and it was wrong in a
-// way that only shows up across pages. Blue is the 5G NR identity AND the brand
-// AND "in progress"; violet is the 4G LTE identity. So a user learned
-// blue = download here and met blue = NR two clicks later on the radio page,
-// and an LTE speedtest painted its upload figure in the LTE hue for reasons
-// that had nothing to do with LTE. Direction and radio are orthogonal facts and
-// they now hold orthogonal hues — see DESIGN.md > The Direction-Is-Not-A-Radio
-// Rule. Latency gave up cyan because cyan now means upload; a three-way readout
-// does not need three hues when one of the three is directionless.
-//
-// FOUR DECISIONS WORTH KEEPING
-// ----------------------------
-//  1. THE DIALOG CAN ALWAYS BE CLOSED. The previous implementation swallowed
-//     the X, Escape and outside-click while a test ran. The run is a detached
-//     background process that outlives the dialog and `refreshStatus()`
-//     re-attaches to it on reopen, so blocking the close protected nothing and
-//     trapped the user for the ~40s a full run takes. `onOpenChange` now passes
-//     straight through.
-//
-//  2. THE NUMBER NEVER EASES. Live Mbps/ms are JetBrains Mono + `tabular-nums`,
-//     repainted on the 500ms poll tick with no tween. A tweened figure is a lie
-//     about what the modem reported. This is also why `TickGroup`/`useValueTick`
-//     is deliberately absent: that primitive is a 700ms dip staggered at 100ms,
-//     tuned for the ~3s dashboard poll, and at 500ms it would strobe.
-//
-//  3. THE PROGRESS BAR IS DATA, NOT DECORATION. It transitions `scaleX`
-//     LINEARLY at the poll cadence — see `TrackBar`, which is local rather than
-//     `components/ui/progress.tsx` precisely so retiming it cannot retime every
-//     other consumer of the shared primitive.
-//
-//  4. THE STEP CHIPS SURVIVE FAILURE. The comp discards them on error; we keep
-//     them, driven by `resolveStepStates(phase, failedAt)`. "Failed during
-//     upload, download finished" is diagnostic; "something went wrong" is not.
-//
-// DISPLAY NUMERALS (44px ping / 52px live throughput / 26px result tile) are
-// the one type decision here that sits off DESIGN.md's ramp, which tops out at
-// the 30px Display step. They are deliberate and comp-authoritative: this is
-// the product's only surface whose entire job, for ~40 seconds, is one number
-// changing, and at the 30px Display step that number competes with the dialog
-// title instead of dominating it. They are also the only such numerals in the
-// product, so they are scoped to this file rather than proposed as new ramp
-// steps — every other size here is a documented step (14/13/12px), including
-// the ones the first draft took from the comp at 15px and 11px, which had no
-// such justification and were pulled back onto the ramp.
-//
-// STEP CHIPS ARE A STEPPER, NOT STATUS BADGES — a deliberate, documented
-// departure from the Filled-Chip Rule's "always use a `Badge` variant". Three
-// of the four chip states would map cleanly (`success`/`destructive`/`muted`),
-// but the ACTIVE state carries the measurement's identity hue and `Badge` has
-// no `uplink` role, so latency could not be cyan. Splitting one three-chip row
-// between `Badge` and hand-composed containers would be worse than composing
-// all four consistently here. Everything the rule protects is still paid for:
-// each state carries a distinct non-chromatic mark (a `check`, a filled
-// breathing dot, a filled `error`, a hollow ring) AND an `sr-only` status word,
-// so none of the four depends on hue.
-// =============================================================================
+// The step chips are a stepper, not status badges: a documented departure from the
+// Filled-Chip Rule's "always a `Badge` variant", because the active state carries the
+// measurement's identity hue and `Badge` has no `uplink` role. Each state still has a distinct
+// non-chromatic mark (check, breathing dot, filled `error`, hollow ring) and an `sr-only`
+// status word.
 
 interface SpeedtestDialogProps {
   open: boolean;
@@ -184,27 +142,15 @@ const STEP_STATUS_KEY: Record<SpeedtestStepState, string> = {
 // Formatting — machine voice
 // -----------------------------------------------------------------------------
 
-/**
- * Two decimals under 100 Mbps, one above. The width of the figure is what is
- * being controlled: at 342.18 the third significant digit is noise the user
- * cannot act on, and a 6-character number in a 52px face is already the widest
- * thing in the dialog.
- */
+/** Two decimals under 100 Mbps, one above: the figure's width is what is controlled, and a 6-character number in the 52px face is already the widest thing in the dialog. */
 function mbpsText(bytesPerSec: number): string {
   const mbps = bytesToMbps(bytesPerSec);
   return mbps >= 100 ? mbps.toFixed(1) : mbps.toFixed(2);
 }
 
-// -----------------------------------------------------------------------------
-// TrackBar — the progress bar, local by design
-// -----------------------------------------------------------------------------
-// NOT `components/ui/progress.tsx`. That primitive ships `transition-all` at
-// Tailwind's 150ms default and is consumed across the product, so overriding
-// its timing here would silently retime every other bar. This one exists to
-// carry exactly one rule: the fill moves LINEARLY at the poll cadence, so its
-// travel is the data arriving rather than an eased flourish laid over it. That
-// cadence is `LIVE_INTERVAL_MS`, imported rather than retyped — see below.
-// -----------------------------------------------------------------------------
+// TrackBar: the progress bar, local by design. `components/ui/progress.tsx` ships
+// `transition-all` at 150ms for the whole product, so retiming it here would retime every
+// bar. This fill moves linearly at the poll cadence (`LIVE_INTERVAL_MS`).
 
 function TrackBar({
   value,
@@ -228,21 +174,11 @@ function TrackBar({
       <span
         className={cn(
           "rounded-pill block h-full w-full origin-left",
-          // A sanctioned exception to The One-Scale Rule (DESIGN.md > Motion):
-          // this bar tracks a real throughput sample arriving on its own clock,
-          // so the transition's job is to bridge one sample to the next, not to
-          // express a state change. That makes `linear` correct where the
-          // system's curves would read as easing the DATA, and pins the duration
-          // to the sample cadence rather than to the duration scale.
-          // `motion-safe:` gates it — a bar that jumps is honest; a
-          // bar that slides is a preference.
-          //
-          // The duration is an inline style rather than a `duration-*` class
-          // because it is the POLL CADENCE, and the cadence is a value the hook
-          // owns. Written as a literal it was a second copy of `500` that no
-          // type and no test could see, so a retune of the poll would leave the
-          // fill still travelling when the next sample landed. Now there is one
-          // number: change `LIVE_INTERVAL_MS` and the bar follows.
+          // A sanctioned exception to The One-Scale Rule (DESIGN.md > Motion): the bar bridges
+          // one throughput sample to the next, so `linear` is correct where the system's curves
+          // would ease the data. `motion-safe:` gates it: a bar that jumps is honest.
+          // The duration is an inline style because it is the poll cadence, which the hook
+          // owns: change `LIVE_INTERVAL_MS` and the bar follows.
           "ease-linear motion-safe:transition-transform",
           fillClassName,
         )}
@@ -382,10 +318,8 @@ function IdleBody({
   onRefreshServers: () => void;
   onStart: () => void;
 }) {
-  // `isAvailable === null` is the availability check still in flight. The CTA
-  // is held, but NOT with an orphan error line under it — the previous version
-  // disabled the button during this window and explained nothing, which reads
-  // as the feature being broken rather than as it still loading.
+  // `isAvailable === null` is the availability check in flight. The CTA is held without an
+  // orphan error line under it, which would read as the feature being broken.
   const ctaHeld = isAvailable !== true;
 
   const selectedLabel = React.useMemo(() => {
@@ -405,9 +339,8 @@ function IdleBody({
         {t("speedtest.dialog_idle_description")}
       </p>
 
-      {/* A failed server list must never block the test: "Automatic" is still
-          selectable and the CTA is still live, because the CLI picks the
-          nearest server itself when it is given no id. */}
+      {/* A failed server list never blocks the test: "Automatic" stays selectable, because the
+          CLI picks the nearest server when given no id. */}
       {serversError ? (
         <div className="flex flex-col gap-2.5">
           <TonalBanner
@@ -461,10 +394,9 @@ function IdleBody({
         {isLoadingServers && servers.length === 0 ? (
           <Skeleton className="rounded-pill bg-surface-container h-[46px] w-full" />
         ) : (
-          // A DropdownMenu rather than `Select`: the shared select trigger bakes
-          // in a lucide chevron, and this component sits inside the Icon-Boundary
-          // Rule's Material-Symbols scope (/dashboard). Composing the trigger by
-          // hand is what keeps the pill's 46px geometry and its glyphs Material.
+          // A DropdownMenu rather than `Select`: the shared trigger bakes in a lucide chevron,
+          // and /dashboard is inside the Icon-Boundary Rule's Material-Symbols scope.
+          // Hand-composing keeps the pill's 46px geometry and its glyphs Material.
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
@@ -660,11 +592,9 @@ function TransferBody({
   t: (key: string, opts?: Record<string, unknown>) => string;
   step: "download" | "upload";
   /**
-   * `null` until the first progress line of this phase lands — which is a real
-   * window, because Ookla emits nothing for the first fraction of a second and
-   * the phase flips on the status endpoint's word, not on a reading. Rendering
-   * `0.00` there would be a false claim about the connection, so it renders an
-   * em-dash instead. The dashboard tile makes the same call.
+   * `null` until the first progress line of this phase lands: Ookla emits nothing for the
+   * first fraction of a second, and `0.00` would be a false claim about the connection, so
+   * it renders an em dash (the dashboard tile does the same).
    */
   bandwidth: number | null;
   bytes: number | null;
@@ -701,14 +631,10 @@ function TransferBody({
         </span>
       </div>
 
-      {/* The neutral surface step, not a veil. `bg-white/45` was here on the
-          argument that a token would fight the container fill; measured, the
-          opposite is true and only in the theme nobody checked. A fixed white
-          at 45% over `downlink-container` computes to L~0.62 in dark against a
-          `downlink` fill at L 0.66 — four hundredths apart, so the bar could
-          not be read at all. `surface-container-high` (0.938 light / 0.235
-          dark) clears both direction containers in both themes: lighter than
-          them in light, darker in dark, so it reads as a recessed groove. */}
+      {/* The neutral surface step, not a veil. A fixed `bg-white/45` over `downlink-container`
+          computes to L~0.62 in dark against a `downlink` fill at L 0.66, unreadable.
+          `surface-container-high` (0.938 light / 0.235 dark) clears both direction containers
+          in both themes and reads as a recessed groove. */}
       <TrackBar
         value={progress}
         trackClassName="bg-surface-container-high"
@@ -795,9 +721,8 @@ function CompleteBody({
   const absent = t("speedtest.metric_absent");
   const ms = t("speedtest.unit_ms");
 
-  // Every optional read renders an explicit absent state. A blank cell in a
-  // 2-up grid is indistinguishable from a layout bug, and "Not reported" is a
-  // fact the user can act on ("this server does not measure loss").
+  // Every optional read renders an explicit absent state: a blank cell in a 2-up grid reads
+  // as a layout bug, and "Not reported" is a fact the user can act on.
   const packetLoss =
     result.packetLoss !== undefined
       ? `${result.packetLoss.toFixed(2)}%`
@@ -878,15 +803,13 @@ function CompleteBody({
         {t("speedtest.result_isp")}: {result.isp}
       </p>
 
-      {/* `flex-wrap` + a centred row rather than a fixed two-column layout:
-          Ookla emits an empty `url` when the result upload fails (common on a
-          flaky uplink), and the button must stay centred when the link is gone
-          rather than sit beside a hole. */}
+      {/* `flex-wrap` and a centred row: Ookla emits an empty `url` when the result upload
+          fails, and the button must stay centred when the link is gone. */}
       <div className="flex flex-wrap items-center justify-center gap-3">
         <button
           type="button"
           onClick={onStart}
-          className="bg-primary text-primary-foreground hover:bg-primary/90 rounded-pill inline-flex h-[42px] items-center gap-2 px-[22px] text-sm font-semibold transition-colors duration-[var(--duration-standard)] ease-standard"
+          className="bg-primary text-primary-foreground hover:bg-primary/90 rounded-pill inline-flex h-10 pointer-coarse:h-11 items-center gap-2 px-[22px] text-sm font-semibold transition-colors duration-[var(--duration-standard)] ease-standard"
         >
           <MaterialSymbol
             name="play_arrow"
@@ -937,9 +860,7 @@ function ErrorBody({
     ? t("speedtest.failed_during", { step: t(STEP_LABEL_KEY[failedAt]) })
     : t("speedtest.try_again_button");
 
-  // Anything a completed step managed to measure before the run died is worth
-  // more than the failure alone: "download reached 340 Mbps, upload failed" is
-  // a different problem from "nothing worked".
+  // Anything a completed step measured before the run died is worth more than the failure alone.
   const salvaged: { step: SpeedtestStep; value: number }[] = [];
   if (phaseFigures.download !== undefined && failedAt !== "download") {
     salvaged.push({ step: "download", value: phaseFigures.download });
@@ -980,7 +901,7 @@ function ErrorBody({
       <button
         type="button"
         onClick={onStart}
-        className="border-outline hover:bg-surface-container rounded-pill mx-auto inline-flex h-[42px] items-center gap-2 border bg-transparent px-[22px] text-sm font-semibold transition-colors duration-[var(--duration-quick)] ease-out"
+        className="border-outline hover:bg-surface-container rounded-pill mx-auto inline-flex h-10 pointer-coarse:h-11 items-center gap-2 border bg-transparent px-[22px] text-sm font-semibold transition-colors duration-[var(--duration-quick)] ease-out"
       >
         <MaterialSymbol
           name="play_arrow"
@@ -1009,20 +930,11 @@ type BodyMode =
   | "error";
 
 /**
- * One pure function decides what the panel shows, so the header, the step chips
- * and the body can never disagree — and so no combination of inputs can render
- * a blank dialog.
- *
- * The two guards that are not obvious:
- *
- *  - `complete` WITHOUT a result falls back to `idle`. The previous
- *    implementation gated the complete branch on `phase === "complete" && result`
- *    and had no other branch that matched, so that combination rendered an empty
- *    body. It is reachable: `refreshStatus()` can report `complete` while the
- *    result payload is still being read off disk.
- *  - `unavailable` is checked LAST, not first. A cached result or a run already
- *    in flight is real information, and hiding it behind "the CLI is missing"
- *    would throw away the only thing the dialog still had to say.
+ * One pure function decides what the panel shows, so the header, the step chips and the body
+ * cannot disagree and no input renders a blank dialog. Two guards: `complete` without a
+ * result falls back to `idle` (reachable: `refreshStatus()` can report `complete` while the
+ * result is still being read off disk), and `unavailable` is checked last, because a cached
+ * result or a run in flight is real information that "the CLI is missing" would hide.
  */
 function resolveBodyMode(
   phase: SpeedtestPhase,
@@ -1070,8 +982,7 @@ export function SpeedtestDialog({ open, onOpenChange }: SpeedtestDialogProps) {
 
   const mode = resolveBodyMode(phase, result, isAvailable);
 
-  // `null`, not 0, when no progress line for the current phase has arrived —
-  // see the note on TransferBody's props. A zero here would be a reading the
+  // `null`, not 0, when no progress line for the phase has arrived: a zero is a reading the
   // modem never took.
   const liveBandwidth =
     currentProgress?.type === "download"
@@ -1095,9 +1006,8 @@ export function SpeedtestDialog({ open, onOpenChange }: SpeedtestDialogProps) {
       ? `${currentProgress.server.name} — ${currentProgress.server.location}`
       : null;
 
-  // The chips belong to the running sequence and to the post-mortem, and to
-  // nothing else: on idle they would be three grey pills promising a test that
-  // has not started, and on a finished run the result tiles already say it.
+  // The chips belong to the running sequence and the post-mortem only: on idle they would
+  // promise a test that has not started, and a finished run's tiles already say it.
   const showChips =
     mode === "ping" ||
     mode === "download" ||
@@ -1112,24 +1022,12 @@ export function SpeedtestDialog({ open, onOpenChange }: SpeedtestDialogProps) {
         className={cn(
           "rounded-card gap-5 p-6 sm:max-w-md",
           "max-h-[85vh] overflow-y-auto",
-          // The panel is changing size and shape, so it ARRIVES on the
-          // emphasized clock rather than the primitive's stock 200ms — and the
-          // state qualifier is the whole point. Unqualified, this ALSO named
-          // the closed state, where `dialog.tsx` deliberately exits on `quick`;
-          // `emphasized` there would be 800ms of a panel that is still present
-          // and still eating clicks after the user has asked it to go.
-          //
-          // Measured: it did not win. `data-[state=closed]:duration-…` is an
-          // attribute selector at (0,2,0) against a bare utility at (0,1,0), so
-          // the primitive took the exit and the closed clock resolved to 0.36s
-          // both before and after this line was qualified. What the qualifier
-          // buys is therefore not a repair but the removal of a LATENT one: an
-          // unqualified duration sitting behind a rule that outranks it is a
-          // trap that springs the moment the two tie, and at a tie nothing but
-          // Tailwind's name sort decides — the trap `lib/utils.ts` documents
-          // for radii and DESIGN.md documents for `bg-input` vs `bg-surface-*`.
-          // A class that reads as if it sets the exit clock should either set
-          // it or not be there.
+          // The panel changes size and shape, so it arrives on the emphasized clock. The state
+          // qualifier matters: unqualified, this also named the closed state, where
+          // `dialog.tsx` exits on `quick`. Measured: the primitive's
+          // `data-[state=closed]:duration-…` (0,2,0) outranks the bare utility (0,1,0), so the
+          // qualifier removes a latent trap rather than repairing a live one; at a tie only
+          // Tailwind's name sort decides.
           "data-[state=open]:duration-[var(--duration-emphasized)]",
           "data-[state=open]:ease-emphasized",
         )}
@@ -1161,9 +1059,9 @@ export function SpeedtestDialog({ open, onOpenChange }: SpeedtestDialogProps) {
 
         {showChips ? <StepChips phase={phase} failedAt={failedAt} /> : null}
 
-        {/* Phase swaps ride the emphasized curve. `mode="wait"` keeps the two
-            panels from overlapping in a box whose height is changing under
-            them; the exit is `quick` so the wait does not read as a stall. */}
+        {/* Phase swaps ride the emphasized curve. `mode="wait"` keeps the panels from
+            overlapping while the box changes height; the exit is `quick` so the wait does not
+            read as a stall. */}
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={mode}

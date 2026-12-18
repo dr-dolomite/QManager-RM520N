@@ -1,3 +1,5 @@
+// A command line that copies itself to the clipboard on click.
+
 "use client";
 
 import { toast } from "sonner";
@@ -20,6 +22,7 @@ export function CopyableCommand({ command }: CopyableCommandProps) {
   return (
     <button
       type="button"
+      // Left as legacy: not in the role-radius mapping, so it waits for its own decision.
       className="bg-muted px-4 py-2.5 rounded-md text-xs font-mono text-muted-foreground select-all max-w-full overflow-x-auto text-left cursor-pointer hover:bg-muted/80 transition-colors duration-[var(--duration-quick)] ease-out"
       onClick={handleCopy}
       title="Click to copy"

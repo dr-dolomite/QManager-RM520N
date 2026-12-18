@@ -1,7 +1,7 @@
 # SMS Center (RM520N-GL)
 
-> **Applies to:** RM520N-GL (SDX65) · conversation UI ported 2026-11, not yet visually verified · `qsms` transport verified 2026-10-28 on serial 61368cd2
-> **RG501Q-EU (SDX55):** `qsms` uses QMI WMS there too since `qmanager_atd` 0.7.1 (T8.1). `status` and `list` verified read-only 2026-10-29 on serial b7e3d6f1; send, delete and tag writes not run there. ME holds 127 messages, not 255 — see [`platform-matrix.md`](./platform-matrix.md#at-transport)
+> **Applies to:** RM520N-GL (SDX65) · conversation UI ported 2026-11, not yet visually verified · `qsms` transport verified 2026-10-28 on serial `<rm520n-unit>`
+> **RG501Q-EU (SDX55):** `qsms` uses QMI WMS there too since `qmanager_atd` 0.7.1 (T8.1). `status` and `list` verified read-only 2026-10-29 on serial `<rg501q-unit>`; send, delete and tag writes not run there. ME holds 127 messages, not 255 — see [`platform-matrix.md`](./platform-matrix.md#at-transport)
 
 > The SMS inbox: read / send / delete through `qsms`, which talks QMI WMS directly and takes no AT lock. Merges messages across ME (modem) and SM (SIM) storage, tracks read/unread in the browser, keeps CPMS routing on the saved storage choice (ME unless the user picked SM), logs sent messages, and reads/writes the SMS centre number.
 

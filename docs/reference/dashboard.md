@@ -35,7 +35,7 @@ three-state contract, and which parts are load-bearing.
 | Poll cadence | Tied to `connectivity.history_interval_sec` + 250 ms; **measured ~3.7–4.0 s** |
 | Icon library | **Material Symbols Rounded** (route-scoped), with three recorded exceptions |
 | i18n namespace | `dashboard` |
-| Design canon | `DESIGN.md` — Layout, Motion > Entrances, Components > Tiles / Metric rows |
+| Design canon | `../../../../docs/product/DESIGN.md` — Layout, Motion > Entrances, Components > Tiles / Metric rows |
 | Proof | No test harness — `scripts/test/` was deleted 2026-09-03. Verify by loading `/dashboard` and reading `next build`'s output |
 
 ---
@@ -45,7 +45,7 @@ three-state contract, and which parts are load-bearing.
 **Bento, and it stays bento.** A 5-column container grid (`@4xl/main:grid-cols-5`) with
 a 3-column left stack and a 2-column right rail, then full-width rows beneath. This
 layout, its orbs and its motion character are **preserved by explicit user request** and
-recorded as such in `PRODUCT.md` > Brand Commitments. Do not restructure it.
+recorded as such in `../../../../docs/product/PRODUCT.md` > Brand Commitments. Do not restructure it.
 
 Reading order, top to bottom:
 
@@ -59,7 +59,7 @@ Reading order, top to bottom:
 
 **The page header is not optional.** The dashboard was for a long
 time the only feature route in the product without one, and it compensated by inflating a
-card `h3` to `text-[30px]` — the Display step `DESIGN.md` reserves for the page title,
+card `h3` to `text-[30px]` — the Display step `../../../../docs/product/DESIGN.md` reserves for the page title,
 "one per route". Three cards had climbed to page-title size as a result. The header
 restores the address and lets every card sit at the 18px Title step.
 
@@ -143,7 +143,7 @@ The surface uses three repeating units, and the canon owns all three.
   | **Inline lane** | `w-14` (56px), `LANE` | The NR / LTE signal rows | It shares a 40px row with the figure it qualifies. A full-width bar under the last line would read as a coloured bottom border rather than as a gauge |
   | **Compact lane** | `w-11` (44px), `QUALITY.LANE` | Connection Quality's Internet and DNS lookup rows | It sits between a label and a fixed `w-16` value column in a 20px row inside one tile, so both rows share a right edge whatever their digit counts |
 
-  > **Why one thickness.** `DESIGN.md` rests the whole quality ramp on length — adjacent
+  > **Why one thickness.** `../../../../docs/product/DESIGN.md` rests the whole quality ramp on length — adjacent
   > stops sit *deliberately* below the CVD separation floor, on the understanding that
   > **bar length carries the fine distinctions**. The old 4px lane was the thinnest mark
   > on its card, carrying the one channel the ramp may not lose. And the 4px/8px split was
@@ -160,7 +160,7 @@ The surface uses three repeating units, and the canon owns all three.
 
 > ℹ️ NOTE: **ramp ink on a numeral with no lane beside it is a bug.** Adjacent quality
 > stops sit deliberately below the CVD separation floor, on the explicit understanding
-> that bar length carries the fine distinctions. See `DESIGN.md` > Quality bars.
+> that bar length carries the fine distinctions. See `../../../../docs/product/DESIGN.md` > Quality bars.
 
 ---
 
@@ -293,7 +293,7 @@ the adoption pass. Changing any of it needs its own justification.
 
 - **The signal cards' quality treatment.** Identity on the fill, quality in the Material
   glyph's bar count, ramp ink on the numeral, a 56px lane beside it, and an `sr-only`
-  quality word. `DESIGN.md` cites this card by name under Signature surfaces.
+  quality word. `../../../../docs/product/DESIGN.md` cites this card by name under Signature surfaces.
   > The **card** is load-bearing; its two wrappers were not. `nr-status.tsx` and
   > `lte-status.tsx` rendered nothing — each mapped a poller block to
   > `SignalStatusRow[]` and forwarded six props — so they collapsed into
@@ -347,7 +347,7 @@ than it is, and **layout is one of the channels that reports it**.
 ### The three icon exceptions
 
 The route is Material Symbols. Three glyphs on Network Status are recorded exceptions in
-`DESIGN.md` > Icons and must survive any sweep:
+`../../../../docs/product/DESIGN.md` > Icons and must survive any sweep:
 
 | Glyph | Library | Why |
 |-------|---------|-----|
