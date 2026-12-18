@@ -87,7 +87,7 @@ The row's **consequence sentence is required**, and it names the risk in plain l
 
 `CARD_SHELL` writes `shadow-[var(--shadow-whisper)]!`. Without the `!` the card renders the `Card` primitive's `shadow-sm` instead: `tailwind-merge` reads an arbitrary shadow value as a shadow *colour*, so `cn()` keeps both classes and Tailwind's name sort (`shadow-[` emits before `shadow-s`) lets the primitive win. It looks approximately right, which is why it survives review; measure the rendered node.
 
-The speed-limit Select trigger needs no marker. It sits on `ROW_GROUP` (`surface-container`), so it passes `host="container"` and the primitive paints `surface-container-high` at 42px (The Field-Step Rule); `FIELD` carries only width and type.
+The speed-limit Select trigger needs no marker. It sits on `ROW_GROUP` (`surface-container`), so it passes `host="container"` and the primitive paints `surface-container-high` at 40px, 44px on a coarse pointer (The Field-Step Rule); `FIELD` carries only width and type.
 
 ## `interface_present`, and why `link_status` could not answer it
 
@@ -105,8 +105,8 @@ Probed read-only on both reference devices before the field was written — `eth
 
 | Device | Serial | Project rev | BusyBox | `/sys/class/net/eth0` |
 | ------ | ------ | ----------- | ------- | --------------------- |
-| RM520N-GL | `61368cd2` | `RM520NGLAAR03A03M4G_A0.304` | 1.31.1 | present, `operstate: up` |
-| RG501Q-EU | `b7e3d6f1` | `RG501QEUAAR12A11M4G_04.202` | 1.29.3 | present, `operstate: up` |
+| RM520N-GL | `<rm520n-unit>` | `RM520NGLAAR03A03M4G_A0.304` | 1.31.1 | present, `operstate: up` |
+| RG501Q-EU | `<rg501q-unit>` | `RG501QEUAAR12A11M4G_04.202` | 1.29.3 | present, `operstate: up` |
 
 `[ -d ... ]` is a shell builtin on both, so there is no applet-availability question.
 

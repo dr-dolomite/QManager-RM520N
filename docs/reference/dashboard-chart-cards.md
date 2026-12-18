@@ -27,7 +27,7 @@ not quietly break a card that still compiles.
 | Direction glyphs | Device Metrics' data-usage row and its Speed Test tile's cached figures: `text-downlink-on-surface` (down) / `text-uplink-on-surface` (up) — see [color-system.md](color-system.md) |
 | Mandatory chart props | `{...useChartSeriesMotion()}` and `pathLength={1}` on every animated series |
 | i18n namespace | `dashboard` (`metrics.*`, `connection_quality.*`, `speedtest.*`, `signal_history.*`) |
-| Design canon | `DESIGN.md` > Motion > "Chart draw-in", and > Color > "Data visualization" |
+| Design canon | `../../../../docs/product/DESIGN.md` > Motion > "Chart draw-in", and > Color > "Data visualization" |
 
 > ℹ️ NOTE: "recharts" is the charting library these cards use. It renders SVG and owns the DOM nodes
 > for every line and area, which is the fact the motion contract below is built around.
@@ -141,6 +141,10 @@ These are all silent failures. Each one compiles, renders, and is wrong.
 | `domain={["dataMin - 5", "dataMax + 5"]}` as **strings** | Signal History's `YAxis` | These are recharts' relative-domain expressions and only work as strings. Passing numbers pins the axis to an absolute range, which is wrong for RSRP (negative, carrier-dependent) and flattens every chart into a line near one edge. |
 | `baseValue` | Signal History's areas | The fill anchors at zero instead of at the data floor. RSRP is negative, so a zero baseline fills the entire plot. The card computes it as `min(non-null values) - Y_AXIS_PAD`, and that `- Y_AXIS_PAD` is load-bearing: it must equal the `YAxis` domain floor above, **not** the bare data minimum. Recharts derives the default for an *unset* `baseValue` from the resolved axis domain (`Area.getBaseValue`), but an explicit **number** is used verbatim with no reference to the domain — so passing the bare minimum left the fill's bottom edge `Y_AXIS_PAD` units above the actual axis floor. On narrow-banded metrics (RSRP/RSRQ/SINR barely move) that blank band is most of the visible fill, which is what made a real area chart read as a thin line with a faint shadow. |
 | `chartConfig` object **keys** | Signal History | shadcn's `ChartStyle` emits one `--color-<key>` CSS custom property per entry, and the strokes, the gradient stops and the tooltip swatch all read those back as raw template strings (`` var(--color-${name}) ``). Renaming a key breaks all three at runtime with **no** type error. Signal History's keys are `rsrp4G` / `rsrp5G` / `rsrq4G` / `rsrq5G` / `sinr4G` / `sinr5G`. |
+
+### Range bands
+
+To draw a range band from a `[low, high]` tuple dataKey with one recharts `Area`, set `tooltipType="none"` on that Area so the tooltip skips it. recharts 2.15.4 draws the band from the tuple.
 
 ## Signal History
 
@@ -280,7 +284,7 @@ link is up and only the ping is blocked, so red would overstate it.
 Four meter rows with 8px tracks (temperature, CPU, memory, storage), two filled `surface-container`
 pills (data used; one cell-distance row carrying the LTE and NR legs, each led by its identity
 `Tag`, with one hint covering both timing-advance caveats), then the pinned Speed Test tile.
-`DESIGN.md`'s one conditional rule backs the mock here: this is a glance surface, not a data table.
+`../../../../docs/product/DESIGN.md`'s one conditional rule backs the mock here: this is a glance surface, not a data table.
 `MetricsSkeleton` mirrors the loaded geometry (four meters, two 40px pills, the tile at
 `SPEEDTEST.TILE_H`); missing data renders a spacer so an absent bar cannot collapse a row.
 
@@ -349,7 +353,7 @@ reason.
 
 ### The fill's value and its entrance run on two different mechanisms
 
-`MetricBar` deliberately splits them (see `DESIGN.md` > Motion > "Meter fill"):
+`MetricBar` deliberately splits them (see `../../../../docs/product/DESIGN.md` > Motion > "Meter fill"):
 
 - **Value → layout `width`**, as a plain CSS `transition`.
 - **Entrance (0 → value, once, on mount) → `scaleX`**, as a motion prop.
@@ -375,7 +379,7 @@ distortion is zero. This is the mock's own technique.
 Three points where the `QManager Dashboard Final` mock loses to canon, recorded so a future pass does
 not "fix" them back:
 
-- **The mock's 11px and 13px type steps stay off the ramp.** `DESIGN.md` scopes those to the sidebar
+- **The mock's 11px and 13px type steps stay off the ramp.** `../../../../docs/product/DESIGN.md` scopes those to the sidebar
   and banners as surface-scoped exceptions. Recent Activities set this precedent.
 - **The mock's teal at hue 185 is not imported.** Shipped `--uplink` is hue 200, because 185 sits 36
   degrees from success at 149, under the 40-degree separation floor.
@@ -390,7 +394,7 @@ not "fix" them back:
 - [recent-activities.md](recent-activities.md) for the dashboard event feed and the Age-Gated Tone Rule
 - [connection-quality.md](connection-quality.md) for who owns latency thresholds and where the
   `high_latency` alert comes from
-- `DESIGN.md` > Motion > "Chart draw-in", and > Color > "Data visualization"
+- `../../../../docs/product/DESIGN.md` > Motion > "Chart draw-in", and > Color > "Data visualization"
 
 ## Known deferred
 

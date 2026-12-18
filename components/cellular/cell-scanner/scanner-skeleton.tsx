@@ -6,7 +6,7 @@ import { PAGER, SKELETON_SHAPE, TOOLBAR } from "./shapes";
 // The results card's loading state
 // =============================================================================
 // MIRRORS THE LOADED GEOMETRY BY IMPORT. The incumbent restated it by estimate —
-// `h-9 w-64` for a filter that renders at 42px tall and 288px wide, `h-4` bars
+// `h-9 w-64` for a filter that renders at 40px tall and 288px wide, `h-4` bars
 // for 40px rows, `rounded-md` and `rounded-lg` for a card built from the role
 // scale — so the skeleton and the table it stood in for disagreed about every
 // dimension they shared, and the swap reflowed the whole card.

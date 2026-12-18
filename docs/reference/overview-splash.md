@@ -33,7 +33,7 @@ This feature was ported from the sibling RM551E/OpenWRT project. The one RM551E 
 | Session-authority endpoint | `GET /cgi-bin/quecmanager/auth/check.sh` → `{authenticated:bool}` |
 | New CSS tokens | `-on-surface` OKLCH pairs (success/warning/info/destructive, light+dark) in `app/globals.css` |
 | i18n namespace/keys | `common` → `overview.*`, `login.*` (bundled in all 5 languages) |
-| Type scale | `DESIGN.md` > Typography > Hierarchy > **pre-auth card exception** — 19 / 17 / 15 / 13 / 11 px, mirrored in `.impeccable/design.json` as `pre-auth-card` |
+| Type scale | `../../../../docs/product/DESIGN.md` > Typography > Hierarchy > **pre-auth card exception** — 19 / 17 / 15 / 13 / 11 px, mirrored in `.impeccable/design.json` as `pre-auth-card` |
 
 > ℹ️ NOTE: Jargon glossary. **CGI** = a shell script lighttpd runs per HTTP request as `www-data`. **Poller** = the background daemon that queries the modem over AT and writes a JSON snapshot to `/tmp/qmanager_status.json`. **Allowlist projection** = the endpoint copies out only a named set of fields and drops everything else, so a new sensitive field in the cache can never leak by default. **RSRP / RSRQ / SINR** = the three cellular signal-quality metrics (received power, quality, and signal-to-noise). **NSA / SA** = 5G Non-Standalone (LTE anchor + NR) vs. Standalone (NR only).
 
@@ -183,9 +183,9 @@ While the first read is in flight a `ReadingChip` replaces the theme toggle at t
 
 **The modem-unreachable empty state is `warning`, not `destructive`**, and its footer says *"signing in still works"*. The distinction is the whole point of the state: the status feed is gone, the login is not, and a red card would tell a visitor the device is broken when it is merely quiet. `overview.empty.subtitle` was rewritten to name cause and recovery ("The modem has not reported in for a minute. It may be rebooting — the reading resumes on its own.") instead of the old "Log in for diagnostic details.", which offered a next step that does not help.
 
-**Band chips carry IDENTITY, not quality.** Per DESIGN.md's Identity-Chip Rule the chip says which radio the row belongs to, while the meter and the value carry the **five-stop quality ramp**, which contains no identity hue at all. That is the point of the ramp here: these two channels used to run through a four-tone functional map whose healthy end resolved to `--primary` — i.e. to 5G NR's own identity colour — so an LTE-only visitor was shown "all good" in the 5G blue. As of 2026-08-17 it renders as an outline `Tag variant="nr" | "lte"` (`components/ui/tag.tsx`) rather than a hand-rolled container fill — identity never takes a large tinted block. `AggregateBandRow`'s summary pill became `<Tag variant="neutral">` in the same change.
+**Band chips carry IDENTITY, not quality.** Per `../../../../docs/product/DESIGN.md`'s Identity-Chip Rule the chip says which radio the row belongs to, while the meter and the value carry the **five-stop quality ramp**, which contains no identity hue at all. That is the point of the ramp here: these two channels used to run through a four-tone functional map whose healthy end resolved to `--primary` — i.e. to 5G NR's own identity colour — so an LTE-only visitor was shown "all good" in the 5G blue. As of 2026-08-17 it renders as an outline `Tag variant="nr" | "lte"` (`components/ui/tag.tsx`) rather than a hand-rolled container fill — identity never takes a large tinted block. `AggregateBandRow`'s summary pill became `<Tag variant="neutral">` in the same change.
 
-> ⚠️ WARNING — the comp calls the LTE role `--sc` (secondary-container). **Do not use `secondary-container` here.** This repo ships Carrier Violet under the non-canon name `--lte-*` specifically to avoid colliding with the shadcn neutral secondary. See `DESIGN.md` > Colors > Secondary.
+> ⚠️ WARNING — the comp calls the LTE role `--sc` (secondary-container). **Do not use `secondary-container` here.** This repo ships Carrier Violet under the non-canon name `--lte-*` specifically to avoid colliding with the shadcn neutral secondary. See `../../../../docs/product/DESIGN.md` > Colors > Secondary.
 
 **Accessibility:** a single `sr-only` `aria-live` region announces only *verdict transitions* (a change in signal quality, connection state, or temperature band), gated by comparing the current verdict against the previous one — so the 5 s poll doesn't re-announce the whole status trio on every tick.
 
@@ -193,7 +193,7 @@ While the first read is in flight a `ReadingChip` replaces the theme toggle at t
 
 ### `LoginDeviceName` — "which modem am I signing into?"
 
-`components/auth/login-device-name.tsx` answers which device the visitor is about to log into. It owns its own hostname fetch (`useDeviceHostname`) and all three states (loading skeleton → resolved name → nothing). Its contract is **silent omission**: older firmware without the CGI, or an unnamed device, resolves to `null` and no placeholder is ever invented — a fake device name on a login screen is a lie about which modem you are about to configure. Per DESIGN.md's Machine-Voice Rule the hostname renders in the UI sans typeface, not the mono machine voice (mono is scoped to the AT terminal).
+`components/auth/login-device-name.tsx` answers which device the visitor is about to log into. It owns its own hostname fetch (`useDeviceHostname`) and all three states (loading skeleton → resolved name → nothing). Its contract is **silent omission**: older firmware without the CGI, or an unnamed device, resolves to `null` and no placeholder is ever invented — a fake device name on a login screen is a lie about which modem you are about to configure. Per `../../../../docs/product/DESIGN.md`'s Machine-Voice Rule the hostname renders in the UI sans typeface, not the mono machine voice (mono is scoped to the AT terminal).
 
 **Two variants, one per pre-auth surface** (2026-08-30):
 
@@ -215,7 +215,7 @@ The eyebrow is also what retires the long-standing `signing_in_as` / `signing_in
 
 ## The `/login/` screen
 
-`app/login/page.tsx` and `components/auth/login-component.tsx` were both rewritten in the same retarget, because the two surfaces are one experience: a visitor moves from `/` to `/login/` in a single click, and the 48 px pill CTA is the same role appearing on two consecutive screens. That is why the pre-auth type scale is defined once and applied to both (`DESIGN.md` > Typography > Hierarchy > pre-auth card exception; five steps 19 / 17 / 15 / 13 / 11 px — the comp draws the eyebrow at 10 px, but 11 px is the floor already set by the sidebar exception).
+`app/login/page.tsx` and `components/auth/login-component.tsx` were both rewritten in the same retarget, because the two surfaces are one experience: a visitor moves from `/` to `/login/` in a single click, and the 48 px pill CTA is the same role appearing on two consecutive screens. That is why the pre-auth type scale is defined once and applied to both (`../../../../docs/product/DESIGN.md` > Typography > Hierarchy > pre-auth card exception; five steps 19 / 17 / 15 / 13 / 11 px — the comp draws the eyebrow at 10 px, but 11 px is the floor already set by the sidebar exception).
 
 `app/login/page.tsx` now mounts `ModeToggle`, which the route had never carried. It sits beside `LoginLanguagePicker` at `icon-sm`, and both use `rounded-pill`.
 
@@ -251,7 +251,7 @@ div  bg-background grid min-h-svh place-items-center  p-4 sm:p-7
 
 **Four stagger children, not three** — the cascade is the 120 ms card step, so the last zone lands at 360 + 600 = 960 ms.
 
-**The mark ships bare.** It sat in a 76 px `primary-container` disc, defended as "the one place where pure brand expression costs nothing operationally". Measured, it cost **1.53:1** between the mark's ring and that fill in dark mode — the brand's own logo was the least legible element on the screen. Deleting the plate raises it to 2.79:1 (ring) and 5.07:1 (tail); light mode improves too, 4.92 → 6.83. The splash's identical disc went in the **same commit**, because DESIGN.md requires the pre-auth pair to move together.
+**The mark ships bare.** It sat in a 76 px `primary-container` disc, defended as "the one place where pure brand expression costs nothing operationally". Measured, it cost **1.53:1** between the mark's ring and that fill in dark mode — the brand's own logo was the least legible element on the screen. Deleting the plate raises it to 2.79:1 (ring) and 5.07:1 (tail); light mode improves too, 4.92 → 6.83. The splash's identical disc went in the **same commit**, because `../../../../docs/product/DESIGN.md` requires the pre-auth pair to move together.
 
 **Zone 4 replaces a brand footer** that restated the product name three inches under the mark, glued with a `·` the No-Dot-Separator Rule forbids, and answered nothing a visitor could be stuck on. `login.recovery.*` had been fully translated in all five locales **with no call site** — the answer to the only question this screen can strand someone with was already written and never rendered. `login.brand_label` keeps its key and loses its caller.
 

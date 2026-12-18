@@ -1,3 +1,5 @@
+// Tinted callout (MetaPanel) and its label/value cell (MetaPair).
+
 import * as React from "react";
 import { CheckCircle2Icon, TriangleAlertIcon } from "lucide-react";
 
@@ -25,6 +27,7 @@ function MetaPanel({
     <div
       data-slot="meta-panel"
       className={cn(
+        // Left as legacy: the canon names no role radius for this, so it waits for its own decision.
         "rounded-md border bg-muted/50 px-3 py-2.5 text-sm",
         className,
       )}

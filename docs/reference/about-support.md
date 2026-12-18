@@ -49,7 +49,7 @@ half reintroduces a 1.30:1 button.
 ## `TonalBanner` cannot be used on either route
 
 `components/ui/tonal-banner.tsx:94` types `icon: MaterialSymbolName` and `:158` renders a
-`MaterialSymbol`. Both routes are **lucide** per DESIGN.md's Icon-Boundary table, so the
+`MaterialSymbol`. Both routes are **lucide** per `../../../../docs/product/DESIGN.md`'s Icon-Boundary table, so the
 primitive is unusable here without breaking the boundary. The band's failure notice is
 therefore `NOTICE` in `about-device/shapes.ts` rather than the shared primitive.
 
@@ -154,7 +154,7 @@ Confirmed in the rendered DOM at the close of the pass:
 | --- | --- |
 | Symmetric-Pair Rule | `/about-device` 527 / 527 · `/support` 445 / 445 |
 | Tile pin, not a floor | 104 / 104 / 104 / 104 |
-| Metric rows | 40px · action rows 64px · pills 42px |
+| Metric rows | 40px · action rows 64px · pills 42px (40px, 44px coarse, after the Rule of 4 retune) |
 | `rounded-card`, `border-0` | 16px, 0px |
 | **`CARD_SHELL`'s whisper beat `card.tsx`'s `shadow-sm`** | `lab(7.74 -0.53 -4.00 / 0.06) 0 1px 2px` — the token, not `rgba(0,0,0,.1) 0 1px 3px` |
 | Dialog at 390px | 358px wide, 16px radius, no horizontal overflow |

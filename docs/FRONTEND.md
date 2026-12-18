@@ -282,6 +282,8 @@ For long-running operations that run in the background:
 
 ## Type System
 
+`as const satisfies Record<K, V>` keeps each entry's literal type, so an entry that omitted an optional field really lacks it on union access. When every entry must carry the same shape, annotate the constant `: Record<K, V>` instead.
+
 All TypeScript interfaces are in `types/`. The main data contract is `modem-status.ts`.
 
 ### Key Types
@@ -404,7 +406,7 @@ Event type labels, descriptions, and severity mappings for the events UI.
 
 ### Card Pattern
 
-Settings pages use one card shape: plain header, content, and an editable card commits from its own footer (**The Card-Foot Apply Rule**, `DESIGN.md` > Layout > Named Rules).
+Settings pages use one card shape: plain header, content, and an editable card commits from its own footer (**The Card-Foot Apply Rule**, `../../../docs/product/DESIGN.md` > Layout > Named Rules).
 
 ```tsx
 const { saved, markSaved } = useSaveFlash();
@@ -507,6 +509,8 @@ bun run build   # Static export to out/ directory
 bun run start   # Serve the built app locally
 bun run lint    # ESLint check
 ```
+
+This edition has no Prettier. The formatting and lint gate is `bun run lint` (eslint) plus `tsc --noEmit`. Do not run `bunx prettier`, which fetches a default-config copy.
 
 ### Key Config Files
 

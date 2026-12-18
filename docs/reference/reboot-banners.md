@@ -86,4 +86,4 @@ The user menu's **Reconnect Modem** is a separate action: `hooks/use-modem-recon
 - [toast-confirmation.md](toast-confirmation.md): the navigation exception that lets the `/reboot/` hand-off stand in for a success toast
 - [overview-splash.md](overview-splash.md): `/login/`, `check.sh` and the `qm_logged_in` cookie
 - [icon-system.md](icon-system.md): why the banners carry lucide glyphs on Material routes
-- `DESIGN.md` > Components > Banners: the visual contract
+- `../../../../docs/product/DESIGN.md` > Components > Banners: the visual contract

@@ -101,7 +101,7 @@ RSSI is emitted **only** for LTE carriers that actually reported it (`buildMetri
 
 The modem reports SINR **twice, in two different units**, and the page was showing the wrong one.
 
-`AT+QENG="servingcell"` reports LTE SINR as a **raw 0..25 index**, not dB (field 17 of the LTE-only line, field 15 of the EN-DC `"LTE"` line). Since 2026-11-01 `parse_at.sh` converts it with `lte_sinr_db()`: **dB = 2X − 20**, and anything that is not an integer 0..25 publishes `null`. So `lte.sinr` in `/tmp/qmanager_status.json` is dB on −20..30. QENG's NR SINR is unchanged. Measured on RM520N-GL `61368cd2`, 2026-11-01: QENG raw **24** → published **28** dB, against `AT+QSINR` 28–29 and `AT+QCAINFO` 29 on the same cell. The RG501Q-EU is unverified.
+`AT+QENG="servingcell"` reports LTE SINR as a **raw 0..25 index**, not dB (field 17 of the LTE-only line, field 15 of the EN-DC `"LTE"` line). Since 2026-11-01 `parse_at.sh` converts it with `lte_sinr_db()`: **dB = 2X − 20**, and anything that is not an integer 0..25 publishes `null`. So `lte.sinr` in `/tmp/qmanager_status.json` is dB on −20..30. QENG's NR SINR is unchanged. Measured on RM520N-GL `<rm520n-unit>`, 2026-11-01: QENG raw **24** → published **28** dB, against `AT+QSINR` 28–29 and `AT+QCAINFO` 29 on the same cell. The RG501Q-EU is unverified.
 
 > ⚠️ WARNING: do not "fix" the conversion back out because the published number now looks high beside an old capture. Before it, an LTE SINR of 24 printed as 24 dB while QSINR said 28, and a raw 8 (−4 dB, a poor link) printed as a respectable 8 dB.
 
@@ -118,7 +118,7 @@ The range lives **on the `SignalThresholds` object**, so `getSignalQuality()` ch
 
 `buildMetrics` normalizes **once at the top** and the three render channels (printed number, bar percent, quality chip) all read the normalized local. Deriving them from the same *field* instead of the same *value* is what let them agree loudly on a number the radio never measured. `components/public/overview/band-rows.tsx` needed the same boundary: `overview.sh:48` forwards the raw carrier value to the pre-auth splash, which prints it directly.
 
-**Still outstanding (backend):** `parse_at.sh`'s LTE branch should give `cc_sinr` the same treatment the NR branch gives it. The display guard makes the page honest, but the snapshot still carries 251. That fix needs `busybox-portability-checker` plus on-device verification.
+**Still outstanding (backend):** `parse_at.sh`'s LTE branch should give `cc_sinr` the same treatment the NR branch gives it. The display guard makes the page honest, but the snapshot still carries 251. That fix needs a BusyBox portability check plus on-device verification.
 
 ## Subcarrier spacing is not per-carrier
 
@@ -246,7 +246,7 @@ Every tile **body** is `NEUTRAL_TILE` (`bg-surface-container text-on-surface`). 
 | Tile | Disc | Why |
 | ---- | ---- | --- |
 | Network type | `bg-primary` (NR leg registered) / `bg-lte` (LTE-only) / `NEUTRAL_DISC` | **Identity.** The hue *is* the fact. This is the only tile allowed a radio hue. The "5G" / "4G" mark beside it is an outline `Tag`, not a filled chip |
-| Bandwidth | `bg-downlink` | `totalMhz` sums across both legs, so no radio hue is honest. It wears Downlink Rose today only as a tracked **direction-residue** Migration Delta in `DESIGN.md` — a direction hue means download and nothing else, so channel width is meant to go neutral |
+| Bandwidth | `bg-downlink` | `totalMhz` sums across both legs, so no radio hue is honest. It wears Downlink Rose today only as a tracked **direction-residue** Migration Delta in `../../../../docs/product/DESIGN.md` — a direction hue means download and nothing else, so channel width is meant to go neutral |
 | Carriers | **Neutral** (`NEUTRAL_DISC`) | It used to wear Uplink Cyan on a "cyan owns counts" argument. **A count is not a direction**, and that second meaning was making the whole direction axis untrue — cyan meant *upload* one click away on the latency card. The count is neutral |
 | Active MIMO | `bg-spatial` | See below |
 
@@ -281,7 +281,7 @@ PCI and the ARFCN used to render as **one `font-mono` paragraph** joining both f
 
 | Fault | Why it mattered |
 | ----- | --------------- |
-| **Label in the machine voice** | `PCI` comes from an i18n string; `407` is the modem's. Both sat in one `font-mono` run, which DESIGN.md > The Machine-Voice Rule forbids in as many words — *"a human-authored label never wears it."* With one font, weight, size and ink across both, the line read as a terminal dump rather than as labelled data |
+| **Label in the machine voice** | `PCI` comes from an i18n string; `407` is the modem's. Both sat in one `font-mono` run, which `../../../../docs/product/DESIGN.md` > The Machine-Voice Rule forbids in as many words — *"a human-authored label never wears it."* With one font, weight, size and ink across both, the line read as a terminal dump rather than as labelled data |
 | **No key/value distinction** | Nothing but prior knowledge marked which half was the label. Proximity told you where the pairs split; it never told you which side was which |
 | **No cross-row alignment** | PCI is 0–503 (LTE) / 0–1007 (NR), so the second fact started at a different x on *every* row — on a card whose thesis is "scan the column", and whose `METRIC_GRID` is fixed precisely so RSRP does not do this |
 | **Silent absence** | A null PCI let the ARFCN slide left into the vacated slot: same position, different meaning, no marker |
@@ -304,7 +304,7 @@ Band name, duplex mode, bandwidth, DL frequency, UL frequency and SCS are **refe
 
 It is a **plain conditional render**, deliberately not a height animation. See the next section.
 
-> ⚠️ WARNING: the accordion's height animation was the product's **second** sanctioned exception to DESIGN.md's Transform-Only Rule. Deleting the accordion **retires that exception**, and the product is back to exactly one documented `width` exception (the CA chain's `.ca-segment`). Do not re-open it. A disclosure that expands five rows simultaneously would spend a canon win to animate five simultaneous reflows.
+> ⚠️ WARNING: the accordion's height animation was the product's **second** sanctioned exception to `../../../../docs/product/DESIGN.md`'s Transform-Only Rule. Deleting the accordion **retires that exception**, and the product is back to exactly one documented `width` exception (the CA chain's `.ca-segment`). Do not re-open it. A disclosure that expands five rows simultaneously would spend a canon win to animate five simultaneous reflows.
 
 ### Motion on this card
 
@@ -399,7 +399,7 @@ The header's Copy button falls back to a toast on failure, which is a real path 
 | **The cadence chip** | The stated cadence was false by ~8× |
 | **`arrow_forward`** on the scanner link | This is in-app navigation and the subset already carries `chevron_right` for it |
 | **`oklch(...)`-at-alpha surfaces** | White-at-alpha over a tinted container is banned by the Solid-Container Rule: a stable mid-grey in light mode, a near-white blowout in dark, and a contrast ratio that is not computable. Replaced with `bg-surface` and `surface-container-high` |
-| **The comp's 22px / 19px / 11px type steps** | Not on the ramp. Card titles are `text-xl` (20px), chip labels are `text-xs` (12px); the 11px step is scoped to the sidebar and pre-auth eyebrow, and DESIGN.md says in as many words not to use it to smuggle arbitrary sizes onto ordinary text |
+| **The comp's 22px / 19px / 11px type steps** | Not on the ramp. Card titles are `text-xl` (20px), chip labels are `text-xs` (12px); the 11px step is scoped to the sidebar and pre-auth eyebrow, and `../../../../docs/product/DESIGN.md` says in as many words not to use it to smuggle arbitrary sizes onto ordinary text |
 
 ## Geometry constants
 
@@ -451,7 +451,7 @@ These are present in all five locales with **no call site**, left in place delib
 
 ## Icon boundary
 
-`/cellular/` is a Material Symbols route (see [icon-system.md](icon-system.md) and DESIGN.md > Icon-Boundary Rule). Every `MaterialSymbol` call site on this page passes `size` explicitly — the component does not infer one, and an omitted size renders at the font's default rather than the intended step.
+`/cellular/` is a Material Symbols route (see [icon-system.md](icon-system.md) and `../../../../docs/product/DESIGN.md` > Icon-Boundary Rule). Every `MaterialSymbol` call site on this page passes `size` explicitly — the component does not infer one, and an omitted size renders at the font's default rather than the intended step.
 
 The shipped subset is `app/fonts/MaterialSymbolsRounded-subset.{woff2,json}`, currently **107 glyphs**, and the allowlist is `components/ui/material-symbol-names.ts`. Adding a name to the allowlist without regenerating the subset ships a name the font cannot draw. `alt_route` was added for the Active MIMO tile; `signal_cellular_0_bar` was added with the fifth ramp stop, as `bad`'s member of `QUALITY_GLYPH` — it is not drawn on this page, but it is drawn by the antenna surfaces that share the map.
 
@@ -476,4 +476,4 @@ The graded `signal_cellular_{1..4}_bar` ladder is **no longer used on this page*
 - [dashboard-chart-cards.md](dashboard-chart-cards.md): the CSS-animation replay bug class the row entrances avoid by construction
 - [overview-splash.md](overview-splash.md): the `resolveBodyMode()` precedent for a single-owner state machine
 - [i18n.md](i18n.md): the locale pipeline, and the two severity policies `i18n:check` and CI apply over one engine
-- `DESIGN.md` > Named Rules (Icon-Boundary, Identity-Chip, Filled-Chip, Glyph-Disc, Skeleton-Mirror, Transform-Only, One-Loop, Solid-Container)
+- `../../../../docs/product/DESIGN.md` > Named Rules (Icon-Boundary, Identity-Chip, Filled-Chip, Glyph-Disc, Skeleton-Mirror, Transform-Only, One-Loop, Solid-Container)

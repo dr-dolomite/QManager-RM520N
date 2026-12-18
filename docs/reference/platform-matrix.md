@@ -18,7 +18,7 @@ column per field-sighting becomes unmaintainable at the fourth device.
 | `Branch  Name:` in `/etc/quectel-project-version` | `SDX6X` | `SDX55` |
 | `Package Time:` in `/etc/quectel-project-version` | `2026-03-23,12:27` | `2025-02-21,13:43` |
 | Status | reference device — everything below measured here | probed 2026-08-24 and 2026-08-25 — see [`rg501q-bringup.md`](./rg501q-bringup.md) and the half-dead-state note below |
-| `androidboot.serialno` in `/proc/cmdline` | `61368cd2` | `b7e3d6f1` |
+| `androidboot.serialno` in `/proc/cmdline` | `<rm520n-unit>` | `<rg501q-unit>` |
 
 **The label spellings in that table are exact, and three of them are traps.** The
 vendor's file is **column-aligned**, not space-delimited: `Project Rev` carries a
@@ -54,11 +54,7 @@ retire every "adb is the only path" and "they collide on one IP" note below:
 | --- | --- | --- |
 | Address | `192.168.225.1` (stock default). Factory mask is a /22 (`255.255.252.0`, covers `192.168.224.0`–`227.255`); the QManager installer normalizes it to /24, effective at the next reboot — see [`lan-gateway-ip.md`](./lan-gateway-ip.md) | **`192.168.120.1`** /24 — changed manually, see [`lan-gateway-ip.md`](./lan-gateway-ip.md) |
 | Transport | SSH | **SSH** — same user and password as the RM520N-GL |
-| `.env` vars | `RM520N_IP` / `RM520N_SSH_USER` / `RM520N_SSH_PASSWORD` | `RG501Q_IP` / `RG501Q_SSH_USER` / `RG501Q_SSH_PASSWORD` |
-| Serial | `61368cd2` | `b7e3d6f1` |
-
-The bare `MODEM_*` triad is kept as an **alias for the RM520N-GL** so existing
-briefs and docs keep working; prefer the prefixed names in anything new.
+| `qm-device` id | `rm520n` | `rg501q` |
 
 **Two consequences worth stating plainly:**
 
@@ -68,7 +64,7 @@ briefs and docs keep working; prefer the prefixed names in anything new.
    alone never told you which one replied. Distinct subnets end that.
 2. **Simultaneous access is DEMONSTRATED as of 2026-08-25.** Both devices were
    reached from the same host minutes apart on that date, each with its identity
-   proven from `/proc/cmdline` (`61368cd2` and `b7e3d6f1`). The earlier note here
+   proven from `/proc/cmdline` (`<rm520n-unit>` and `<rg501q-unit>`). The earlier note here
    — host holding `192.168.120.34` with no `192.168.225.x` address, RM520N-GL
    offline — described a transient host-addressing state, not a standing limit.
 
@@ -89,7 +85,7 @@ wrong-device capture is silent and the cost of the check is two commands:
 
 ```sh
 cat /etc/quectel-project-version   # Project Name: RM520NGL_VC | RG501QEU_VD
-grep -o 'androidboot.serialno=[^ ]*' /proc/cmdline   # 61368cd2 | b7e3d6f1
+grep -o 'androidboot.serialno=[^ ]*' /proc/cmdline   # <rm520n-unit> | <rg501q-unit>
 ```
 
 > **Historical note.** Entries below dated 2026-08-24/25 were captured over
@@ -97,7 +93,7 @@ grep -o 'androidboot.serialno=[^ ]*' /proc/cmdline   # 61368cd2 | b7e3d6f1
 > for part of that period when a factory reset reverted the USB composition
 > (PID `0x0801` → `0x0800`, the ADB interface gone). Those measurements remain
 > valid; only the *transport* they name is obsolete. SSH verified working
-> 2026-08-25: `RG501QEU_VD` / `SDX55` / serial `b7e3d6f1` / BusyBox 1.29.3,
+> 2026-08-25: `RG501QEU_VD` / `SDX55` / serial `<rg501q-unit>` / BusyBox 1.29.3,
 > QManager `v0.1.14-draft` installed.
 
 ## ⚠️ The RG501Q-EU is in a half-dead state (as of 2026-08-25)
@@ -130,7 +126,7 @@ supersede the matching post-reset cell rather than the stock-firmware one.
 provenance and never invented a measurement. The first RG501Q-EU probe ran
 **2026-08-24** over adb — full results, including the GFW/GitHub finding that
 reframed the work, are in [`rg501q-bringup.md`](./rg501q-bringup.md). A second
-read-only adb probe (serial `b7e3d6f1`) ran **2026-08-25 01:13–01:19 UTC** over a
+read-only adb probe (serial `<rg501q-unit>`) ran **2026-08-25 01:13–01:19 UTC** over a
 single boot; cells filled from it carry `adb 2026-08-25` in `How established`.
 Everything still reading `*unverified*` was not covered by either probe.
 
@@ -183,8 +179,8 @@ The rules that fall out of it:
 | `crond` | Binary ships but daemon never runs; `/var/spool/cron/crontabs/` empty | *unverified* | on-device, re-confirmed twice · `scheduled-timers.md` |
 | `systemd-time-wait-sync` | Not shipped | *unverified* | on-device · `scheduled-timers.md` |
 | journald | Disabled device-wide — `systemd-journald.service` is symlinked to `/dev/null`, so `journalctl` is **always empty**. Use `/var/log/messages` for application logs and `dmesg` for systemd's own | **Same** — also symlinked to `/dev/null` | RM520N-GL: on-device · `scheduled-timers.md`. Both devices re-confirmed on-device 2026-09-03 (F11) |
-| systemd version | 244 (minimal build; `systemctl is-enabled` reads only `/etc/systemd/system/`) | **239** (F11 validation, 2026-09-03 — no `ExecCondition=`, which needs 243); the `is-enabled` behavior **reproduces** — 13 `qmanager-*.service` units report `disabled` yet start every boot. Every directive in `qmanager-atd.service` works here (see [AT transport](#at-transport)) | RM520N-GL: on-device · `qmanager-independence.md`. RG501Q-EU: adb 2026-08-25 (serial `b7e3d6f1`) — stock firmware behavior, observed via a post-reset install; broker unit live 2026-10-29 |
-| `/etc/localtime` | Zone data lives only under `/opt/share/zoneinfo` (`/usr/share/zoneinfo` ships empty), so an applied zone is a **copied** TZif in `/etc`, never a symlink into `/opt` (see [`timezone.md`](./timezone.md)) | Symlink to `../usr/share/zoneinfo/UTC` **on the rootfs** before any zone is applied — readable from boot. The broker port needed no change for it | RM520N-GL: on-device · `timezone.md`. RG501Q-EU: read-only scan 2026-10-28 (`b7e3d6f1`, `.orchestra/runs/2026-10-28-rg501q-port-scan.md` §2) |
+| systemd version | 244 (minimal build; `systemctl is-enabled` reads only `/etc/systemd/system/`) | **239** (F11 validation, 2026-09-03 — no `ExecCondition=`, which needs 243); the `is-enabled` behavior **reproduces** — 13 `qmanager-*.service` units report `disabled` yet start every boot. Every directive in `qmanager-atd.service` works here (see [AT transport](#at-transport)) | RM520N-GL: on-device · `qmanager-independence.md`. RG501Q-EU: adb 2026-08-25 (serial `<rg501q-unit>`) — stock firmware behavior, observed via a post-reset install; broker unit live 2026-10-29 |
+| `/etc/localtime` | Zone data lives only under `/opt/share/zoneinfo` (`/usr/share/zoneinfo` ships empty), so an applied zone is a **copied** TZif in `/etc`, never a symlink into `/opt` (see [`timezone.md`](./timezone.md)) | Symlink to `../usr/share/zoneinfo/UTC` **on the rootfs** before any zone is applied — readable from boot. The broker port needed no change for it | RM520N-GL: on-device · `timezone.md`. RG501Q-EU: read-only scan 2026-10-28 (`<rg501q-unit>`, run record `2026-10-28-rg501q-port-scan` (archived at tag `archive/agent-workflow-2026-12`) §2) |
 
 > ℹ️ NOTE: **`disabled` does not mean "will not start."** QManager's units live in
 > `/lib/systemd/system/` and their start symlinks in
@@ -208,17 +204,19 @@ The rules that fall out of it:
 > with no prefix is the kernel or a vendor driver, which is how the vendor
 > `/usrdata` mount was identified as **not** being a systemd unit.
 
+The RM520N-GL has no `/dev/watchdog` and no `ShutdownWatchdogSec`. A hang after init clears only on a power cut, and device logs cannot tell a stuck shutdown from a boot that never reached the network.
+
 ## Filesystem & partitions
 
 | Fact | RM520N-GL (SDX65) | RG501Q-EU (SDX55) | How established |
 | --- | --- | --- | --- |
-| Rootfs | `ubi0:rootfs`, boots **`ro`** — proof is `ro` in `/proc/cmdline`, not `/proc/mounts` | **Same** — `/proc/cmdline` carries `ro`, `root=ubi0:rootfs`, `rootfstype=ubifs`, `ubi.mtd=30 ubi.mtd=25` | RM520N-GL: on-device · `qmanager-independence.md`. RG501Q-EU: adb 2026-08-25 (`b7e3d6f1`) — stock firmware |
+| Rootfs | `ubi0:rootfs`, boots **`ro`** — proof is `ro` in `/proc/cmdline`, not `/proc/mounts` | **Same** — `/proc/cmdline` carries `ro`, `root=ubi0:rootfs`, `rootfstype=ubifs`, `ubi.mtd=30 ubi.mtd=25` | RM520N-GL: on-device · `qmanager-independence.md`. RG501Q-EU: adb 2026-08-25 (`<rg501q-unit>`) — stock firmware |
 | `/etc` + `/usrdata` + `/opt` | Same UBIFS volume `ubi2_0`, always rw, no remount needed. `/opt` is **not** a volume of its own — it is a bind of `/usrdata/opt` (`opt.mount`: `What=/usrdata/opt`, `Type=none`, `Options=bind`), so `/proc/mounts` shows `/dev/ubi2_0` on both `/usrdata` and `/opt` | **Same** — `/dev/ubi2_0` backs `/usrdata`, `/etc` **and** `/opt`, all `ubifs rw,relatime,bulk_read`, with `/opt` bound from `/usrdata/opt` exactly as on the RM520N-GL. **No `/opt`-shaped divergence between the two devices** | RM520N-GL: reboot-proven 2026-08-10; `/opt` bind measured 2026-08-25 (`/proc/mounts`, the `opt.mount` unit, and byte-identical `ls -la /usrdata/opt/etc/init.d/` vs `/opt/etc/init.d/`). RG501Q-EU: adb 2026-08-25 `/proc/mounts` — stock firmware |
 | `/tmp` | tmpfs, `root:root 1777`, ~89 MB, cleared every boot | `tmpfs rw,nosuid,nodev` and **exec-capable** (a `chmod +x` script in `/tmp` ran); mode and size *unverified* | RM520N-GL: on-device · `tmp-file-ownership.md`. RG501Q-EU: adb 2026-08-25, probe file removed — stock firmware |
-| ⚠️ `/run/resolv.conf` | **Present**, carrying the carrier-assigned resolvers; `/etc/resolv.conf` is present too and holds identical contents | ⚠️ **Does not exist.** `/etc/resolv.conf` is the only copy. A reader of the carrier resolvers must try both paths and take the first that yields a `nameserver` line — see [`custom-dns.md`](./custom-dns.md) | on-device 2026-09-04, both devices (`61368cd2` / `b7e3d6f1`) |
+| ⚠️ `/run/resolv.conf` | **Present**, carrying the carrier-assigned resolvers; `/etc/resolv.conf` is present too and holds identical contents | ⚠️ **Does not exist.** `/etc/resolv.conf` is the only copy. A reader of the carrier resolvers must try both paths and take the first that yields a `nameserver` line — see [`custom-dns.md`](./custom-dns.md) | on-device 2026-09-04, both devices (`<rm520n-unit>` / `<rg501q-unit>`) |
 | adb shell UID | n/a (SSH) | `uid=0(root)` | adb 2026-08-25 — stock firmware |
-| ⚠️ `/etc/passwd` mode | `-rw-r--r-- root:root` (**0644**) — any user can resolve a name to a uid | ⚠️ **`-rw------- root:root` (0600)** — a genuine divergence. A **non-root** caller cannot resolve identities in either direction: `id -u www-data` returns `id: unknown user www-data` (exit 1) and `id -un` returns `id: unknown ID 33` (exit 1, after printing the bare uid). Argumentless `id -u` is a bare `getuid()` and works everywhere | Both, over SSH 2026-08-31 (serials `61368cd2` / `b7e3d6f1`), while fixing F7 |
-| ⚠️ `fs.protected_regular` | **`=1`** — blocks **root** (not www-data) from write-opening another UID's file in a sticky dir | ⚠️ **`=0`** — a genuine divergence. The whole cross-UID `/tmp` contract in [`tmp-file-ownership.md`](./tmp-file-ownership.md) **does not engage on this device**: root can write a www-data-owned file in `/tmp` freely. The `root:root 0666` seeding in `qmanager_setup` is therefore *redundant* here rather than load-bearing — do not read a working RG501Q-EU as evidence that a seeding mistake is harmless, because the same code on the RM520N-GL will fail silently | RM520N-GL: on-device · `tmp-file-ownership.md`. RG501Q-EU: adb 2026-08-25 · `rg501q-bringup.md`, re-confirmed over SSH 2026-08-26 (`sysctl fs.protected_regular`, serial `b7e3d6f1`) and again by the scan 2026-10-28, which found the broker's no-create opens of the AT lock harmless here |
+| ⚠️ `/etc/passwd` mode | `-rw-r--r-- root:root` (**0644**) — any user can resolve a name to a uid | ⚠️ **`-rw------- root:root` (0600)** — a genuine divergence. A **non-root** caller cannot resolve identities in either direction: `id -u www-data` returns `id: unknown user www-data` (exit 1) and `id -un` returns `id: unknown ID 33` (exit 1, after printing the bare uid). Argumentless `id -u` is a bare `getuid()` and works everywhere | Both, over SSH 2026-08-31 (serials `<rm520n-unit>` / `<rg501q-unit>`), while fixing F7 |
+| ⚠️ `fs.protected_regular` | **`=1`** — blocks **root** (not www-data) from write-opening another UID's file in a sticky dir | ⚠️ **`=0`** — a genuine divergence. The whole cross-UID `/tmp` contract in [`tmp-file-ownership.md`](./tmp-file-ownership.md) **does not engage on this device**: root can write a www-data-owned file in `/tmp` freely. The `root:root 0666` seeding in `qmanager_setup` is therefore *redundant* here rather than load-bearing — do not read a working RG501Q-EU as evidence that a seeding mistake is harmless, because the same code on the RM520N-GL will fail silently | RM520N-GL: on-device · `tmp-file-ownership.md`. RG501Q-EU: adb 2026-08-25 · `rg501q-bringup.md`, re-confirmed over SSH 2026-08-26 (`sysctl fs.protected_regular`, serial `<rg501q-unit>`) and again by the scan 2026-10-28, which found the broker's no-create opens of the AT lock harmless here |
 | `fs.protected_symlinks` | `=1` | `=1` | Both: commit `e079004` (measured on both devices 2026-08-26); RG501Q-EU re-confirmed over SSH the same day |
 | Cross-FS `mv` | `/tmp`→`/etc` gets `EXDEV`; degrades to copy+unlink | *unverified* | inferred from the volume split above |
 | `pid_max` | 32768; PID churn ~100/s ⇒ wraps in ~325s | *unverified* | on-device · `tmp-file-ownership.md` |
@@ -243,6 +241,8 @@ The rules that fall out of it:
 > protection and is not — see
 > [qmanager-independence.md](qmanager-independence.md#-any-root-helper-writing-into-etcqmanager-with-a-plain--is-redirectable).
 
+A full `/usrdata` can leave vendor XMLs at 0 bytes, because `/etc`, `/usrdata` and `/opt` share one UBIFS volume.
+
 ## Shell & toolchain
 
 | Fact | RM520N-GL (SDX65) | RG501Q-EU (SDX55) | How established |
@@ -254,7 +254,7 @@ The rules that fall out of it:
 | Fractional `sleep` | Supported | *unverified* | on-device · `speedtest.md` |
 | `/bin/bash` | Present, 3.2.57 — many modern bashisms missing | **Present** at `/bin/bash`; version *unverified* | RM520N-GL: on-device · `docs/BACKEND.md`. RG501Q-EU: adb 2026-08-25 — stock firmware |
 | `/bin/sh`, `tr`, `lighttpd` | *unverified* as a set (all three are used repo-wide) | **Present** — `/bin/sh`, `/usr/bin/tr`, `/usr/sbin/lighttpd` | RG501Q-EU: adb 2026-08-25 — stock firmware |
-| ⚠️ Non-root `su` with a controlling TTY | ⚠️ **Blocks forever.** `/lib/security/loginpw.so` — a Quectel-proprietary PAM challenge module present **only here** — prints a `quectel-v : v2.0` banner plus a base64 challenge and then blocks on a terminal read with **no timeout**. `su` is setuid-root, so following this project's own "validate CGI as www-data" rule from an interactive shell here wedges a root process on the pty. **Mitigation: `setsid`**, which removes the controlling TTY and turns the hang into an immediate refusal | **Denies immediately.** `/etc/pam.d/common-auth` uses stock `pam_unix.so`, which fails fast against `www-data`'s locked (`*`) password field — no `loginpw.so` on this device | on-device 2026-08-31, both devices, read-only SSH, identity proved by serial (`61368cd2` / `b7e3d6f1`). ⚠️ **Attribution to model is provisional** — with n=2 units, device model cannot be separated from firmware age (RM520N-GL build 2026-03, RG501Q-EU image 2025-02) |
+| ⚠️ Non-root `su` with a controlling TTY | ⚠️ **Blocks forever.** `/lib/security/loginpw.so` — a Quectel-proprietary PAM challenge module present **only here** — prints a `quectel-v : v2.0` banner plus a base64 challenge and then blocks on a terminal read with **no timeout**. `su` is setuid-root, so following this project's own "validate CGI as www-data" rule from an interactive shell here wedges a root process on the pty. **Mitigation: `setsid`**, which removes the controlling TTY and turns the hang into an immediate refusal | **Denies immediately.** `/etc/pam.d/common-auth` uses stock `pam_unix.so`, which fails fast against `www-data`'s locked (`*`) password field — no `loginpw.so` on this device | on-device 2026-08-31, both devices, read-only SSH, identity proved by serial (`<rm520n-unit>` / `<rg501q-unit>`). ⚠️ **Attribution to model is provisional** — with n=2 units, device model cannot be separated from firmware age (RM520N-GL build 2026-03, RG501Q-EU image 2025-02) |
 | `su` provenance and no-TTY behavior | Real shadow-utils (`/bin/su` → `/bin/su.shadow`), **not** a BusyBox applet — `busybox --list` has no `su` entry on either device. With **no** TTY: `su: must be run from a terminal`, exit 1. As **root**: passes instantly — `/etc/pam.d/su` line 1 is `auth sufficient pam_rootok.so`, so root never reaches the auth stack | **Same on all three counts** — shadow-utils `su`, no BusyBox applet, same no-TTY refusal and same `pam_rootok.so` shortcut for root | on-device 2026-08-31, both devices, read-only SSH |
 | `curl` | *unverified* | **Stock at `/usr/bin/curl`** — 7.61.0 (`arm-oe-linux-gnueabi`), libcurl/7.61.0 GnuTLS/3.6.4 zlib/1.2.11 libidn2/2.0.5, Release-Date 2018-07-11 | RG501Q-EU: adb 2026-08-25 — stock firmware |
 | ⚠️ `wget` | **Present** at `/usr/bin/wget` — a BusyBox applet symlink, so it exists because 1.31.1 was built *with* the applet | ⚠️ **Absent entirely** — BusyBox 1.29.3 was built **without** the `wget` applet, and no standalone `wget` binary ships. `curl` is the only downloader. **Post-install**, QManager supplies one: Entware `wget-ssl` (GNU Wget 1.25.0) at `/opt/bin/wget`, symlinked to `/usr/bin/wget` | RM520N-GL: on-device 2026-08-25 (post-fix no-op check). RG501Q-EU: adb 2026-08-24 and 2026-08-25 — stock firmware; the post-install state from a live installer run 2026-08-25 |
@@ -263,7 +263,7 @@ The rules that fall out of it:
 | `mountpoint` | Present at `/bin/mountpoint` | ⚠️ **Absent entirely** — no BusyBox applet, no standalone binary. Open defect **F6** (see below) | on-device 2026-08-25 |
 | `getent` | **Absent** | **Absent** | on-device 2026-08-25, both devices |
 | `xmlstarlet` (`/opt/bin/xml`) | Not installed by default (see the doc note below) | **Absent** — checked directly, and no Entware `.control`/`.list` for it either | RM520N-GL: `docs/BACKEND.md`. RG501Q-EU: adb 2026-08-25 — post-reset state |
-| `xmllint` (`/usr/bin/xmllint`) | System-bundled | **Absent** — no `/usr/bin/xmllint`, and no BusyBox `xmllint` applet (`applet not found`). No QManager path needs it since 2026-10-31: `lan_subnet.sh` reads `mobileap_cfg.xml` with `awk` and uses `xmllint --noout` only where present (`lan-gateway-ip.md`). **Resolved** | RM520N-GL: `docs/BACKEND.md`. RG501Q-EU: adb 2026-08-25 — post-reset state; still absent after the 2026-10-29 OTA install (`b7e3d6f1`) |
+| `xmllint` (`/usr/bin/xmllint`) | System-bundled | **Absent** — no `/usr/bin/xmllint`, and no BusyBox `xmllint` applet (`applet not found`). No QManager path needs it since 2026-10-31: `lan_subnet.sh` reads `mobileap_cfg.xml` with `awk` and uses `xmllint --noout` only where present (`lan-gateway-ip.md`). **Resolved** | RM520N-GL: `docs/BACKEND.md`. RG501Q-EU: adb 2026-08-25 — post-reset state; still absent after the 2026-10-29 OTA install (`<rg501q-unit>`) |
 | `printf %q` | **Fails** | **Fails** | on-device 2026-08-25, both devices — not a divergence, just never available |
 | `lighttpd` | Entware only, `/opt/sbin/lighttpd` — no vendor build | **Two of them.** Vendor `/usr/sbin/lighttpd` ships in the stock image; QManager still installs and uses the Entware build at `/opt/sbin/lighttpd`. The vendor binary is left in place, unused | RG501Q-EU: adb 2026-08-24 · `rg501q-bringup.md` — stock firmware |
 | `/opt/sbin` | Created by the `entware-opt` package | **Does not exist** before Entware is bootstrapped; the installer now creates it up front (`dropbear.service` hardcodes `ExecStart=/opt/sbin/dropbear`) | RG501Q-EU: adb 2026-08-25 with `/opt` empty — **post-reset / pre-bootstrap state** |
@@ -499,6 +499,11 @@ test (`lighttpd -tt`), which took **9.87s under boot load versus 0.22s idle** �
 process that exists only to validate a file, holding the name that decides the
 outcome.
 
+**`/usr/bin/jq` is a symlink into `/opt`.** On the RM520N-GL it points at `/opt/bin/jq`, and
+`opt.mount` reaches active only about 28 to 29 s into boot (23.8 s on the RG501Q-EU above), so a script
+that runs earlier finds a dangling link. `qm_config_get` sends jq's error to `/dev/null` and falls back
+to its default, so an early config read silently returns defaults.
+
 #### Evidence that it is intermittent, not deterministic (n=2)
 
 Entware's error log lives on `ubi2_0`, so it survives reboots. It shows the
@@ -536,7 +541,7 @@ QManager's config, holding both 80 and 443. A later listing of
 
 #### RM520N-GL status: confirmed exposed, latent, now fixed
 
-Measured on-device 2026-08-25, serial `61368cd2` (identity proven from
+Measured on-device 2026-08-25, serial `<rm520n-unit>` (identity proven from
 `/proc/cmdline`, per the identity-proof rule under **Device access** above).
 Everything below replaces the earlier "inference from the repo" section — the
 device is **exposed**, the imposter had **never actually run** in the whole window it
@@ -694,7 +699,7 @@ nothing restarted.
 ##### Reboot validation — passed 2026-08-25, and what it does *not* prove
 
 The device was rebooted after the hand-application (uptime 17490 s → fresh boot;
-serial `61368cd2` re-proven from `/proc/cmdline`). Every acceptance criterion
+serial `<rm520n-unit>` re-proven from `/proc/cmdline`). Every acceptance criterion
 passed:
 
 | Criterion | Result |
@@ -932,7 +937,7 @@ is therefore not `NRestarts` and not a property readback — it is: `opt.mount` 
 `active` inside the boot transaction, before `basic.target`.** Everything downstream
 of `/opt` follows from that one fact.
 
-**Post-F11 measurement, RM520N-GL (`61368cd2`), 4 reboots — no code change to
+**Post-F11 measurement, RM520N-GL (`<rm520n-unit>`), 4 reboots — no code change to
 `dropbear.service`:**
 
 | Boot | `opt.mount` ActiveEnter | `dropbear` `NRestarts` | `rc.unslung.service` |
@@ -1079,7 +1084,7 @@ follow-up 4.~~
 > between and nothing random about the magnitude. Every boot on the RG501Q-EU is a
 > win, because `ubi2` attaches earlier there. Retire the word "jitter" for this.
 
-#### What `dmesg` actually shows — RM520N-GL, serial `61368cd2`
+#### What `dmesg` actually shows — RM520N-GL, serial `<rm520n-unit>`
 
 This was found by reading `dmesg`, because `journalctl` is empty on these devices
 (see the note under **Boot & time**). It is one line, and it had been printing on
@@ -1204,7 +1209,7 @@ The obvious-looking fix is to order `opt.mount` against the UBI volume's device 
   of that route was a **90-second stall** holding `local-fs` → `sysinit` → `basic`,
   i.e. no SSH for 90 seconds — the worst available outcome on a headless modem.
 
-#### Validation — RM520N-GL (`61368cd2`), 4 reboots post-fix
+#### Validation — RM520N-GL (`<rm520n-unit>`), 4 reboots post-fix
 
 | Boot | `opt.mount` ActiveEnter | first attempt | `dropbear` `NRestarts` | `rc.unslung` |
 | --- | --- | --- | --- | --- |
@@ -1235,7 +1240,7 @@ Boot 1 in detail, showing the handoff working exactly as designed:
 `Before=local-fs.target` now actually holds**, which it could not when the mount only
 completed at 30 s.
 
-#### Validation — RG501Q-EU (`b7e3d6f1`), 2 reboots
+#### Validation — RG501Q-EU (`<rg501q-unit>`), 2 reboots
 
 `opt.mount` reached active at **5.153 s / 4.736 s** against a **4.679 s** pre-fix
 baseline — inside its own boot-to-boot variation, so **no regression**. `NRestarts=0`.
@@ -1498,11 +1503,11 @@ ahead of it.~~
 | Per-context MTU write | No reliable write; `+CGCONTRDP` returns no MTU field | *unverified* | on-device · `wan-profile-management.md:400` |
 | `+CGCONTRDP` IPv6 format | 16 dotted-decimal octets; gateway quoting varies between reads | *unverified* | on-device 2026-08-03 |
 | ⚠️ `+CGCONTRDP` field quoting | **Quoted** — `1,5,"SMARTLTE","10.148.167.210",,"10.151.151.44","10.151.151.48"` | ⚠️ **Bare — no quotes on any field**: `1,5,SMARTLTE,10.167.105.28,,10.151.151.44,10.151.151.48`. `+CGCONTRDP` **only**; `+CGDCONT?`, `+CGPADDR` and `+QMAP` are still quoted on this device | on-device 2026-08-30, both devices, same SIM, minutes apart — see the section below |
-| `qmanager_atd` broker (T3.1, T4.1, T8.1) | `/usr/bin/qmanager_atd` + `/usr/bin/qsms -> qmanager_atd` + `/usr/bin/qcmd -> qmanager_atd` installed. `qmanager-atd.service` installed to `/lib/systemd/system/`, **boot-linked and started** after `qmanager-setup`, before the poller; `qcmd` falls back in-process when the broker is down | **Same** since T8.1 (0.7.1). Under systemd 239 the `Type=notify` unit reaches `active` with NRestarts 0; no watchdog restart over 40 s (`WatchdogSec=30`); `kill -9` → systemd restarts it (NRestarts 1) and `qcmd` answers after. Socket `/var/run/qmanager_atd.sock` `root:dialout 0660`; `/var/run/qmanager_atd.proto` = `proto=3 version=0.7.1 qmi=1 live=1`; the broker holds `/dev/smd11`; VmRSS 560 kB | RM520N-GL: on-device 2026-10-28 (`61368cd2`), shell-vs-Rust `qcmd` parity. RG501Q-EU: on-device 2026-10-29 (`b7e3d6f1`, firmware `RG501QEUAAR12A11M4G_04.202`), upgraded from v0.1.14-draft with `install_rm520n.sh --force --skip-packages --no-reboot` (the OTA path). Static — `install_rm520n.sh` `install_bundled_binaries()` / `install_backend()` / `enable_services()` / `start_services()`, gate `qm_hw_atd_enabled` in `hw_profile.sh` (see the note below the table) |
-| `qcmd` transport (T5.1 S6, T8.1) | `/usr/bin/qcmd -> qmanager_atd`; through the broker socket, in-process on `/dev/smd11` when the broker is unreachable | **Same.** Through the socket as root and www-data. In-process (broker off), byte-identical stdout to the old shell `qcmd` for `ATI`, `AT+CSQ`, `AT+CPIN?`, `AT+COPS?`, `AT+CGCONTRDP`, `AT+QCAINFO`, `AT+CVERSION;+CGMM;+CGSN` (`AT+QENG="servingcell"` differed only in live RSRQ/RSSI); unknown command → rc 1, empty stdout, stderr `ERROR: command_failed`; a 4 s held `/tmp/qmanager_at.lock` (the lock path before T4.3) made both clients wait and return rc 0 | RM520N-GL: on-device 2026-10-28 (`61368cd2`). RG501Q-EU: on-device 2026-10-29 (`b7e3d6f1`); `install_backend()` links `qcmd` on every model |
-| `qsms` backend (T5.1, T8.1) | QMI WMS in process over `AF_QIPCRTR`; no AT lock, no `/dev/smd11` | **QMI WMS** since 0.7.1 (`client/qsms.rs` `use_wms()` allow-lists `RM520N*` and `RG501Q*`). `qsms status` / `list` passed through the UI CGIs. Sends, deletes, tag writes and an incoming-message indication through `qsms watch` were **not** run here | RG501Q-EU: on-device 2026-10-29 (`b7e3d6f1`), read-only; WMS reads first proven by the scan 2026-10-28 with `QSMS_BACKEND=wms` (`.orchestra/runs/2026-10-28-rg501q-port-scan.md` §3) |
+| `qmanager_atd` broker (T3.1, T4.1, T8.1) | `/usr/bin/qmanager_atd` + `/usr/bin/qsms -> qmanager_atd` + `/usr/bin/qcmd -> qmanager_atd` installed. `qmanager-atd.service` installed to `/lib/systemd/system/`, **boot-linked and started** after `qmanager-setup`, before the poller; `qcmd` falls back in-process when the broker is down | **Same** since T8.1 (0.7.1). Under systemd 239 the `Type=notify` unit reaches `active` with NRestarts 0; no watchdog restart over 40 s (`WatchdogSec=30`); `kill -9` → systemd restarts it (NRestarts 1) and `qcmd` answers after. Socket `/var/run/qmanager_atd.sock` `root:dialout 0660`; `/var/run/qmanager_atd.proto` = `proto=3 version=0.7.1 qmi=1 live=1`; the broker holds `/dev/smd11`; VmRSS 560 kB | RM520N-GL: on-device 2026-10-28 (`<rm520n-unit>`), shell-vs-Rust `qcmd` parity. RG501Q-EU: on-device 2026-10-29 (`<rg501q-unit>`, firmware `RG501QEUAAR12A11M4G_04.202`), upgraded from v0.1.14-draft with `install_rm520n.sh --force --skip-packages --no-reboot` (the OTA path). Static — `install_rm520n.sh` `install_bundled_binaries()` / `install_backend()` / `enable_services()` / `start_services()`, gate `qm_hw_atd_enabled` in `hw_profile.sh` (see the note below the table) |
+| `qcmd` transport (T5.1 S6, T8.1) | `/usr/bin/qcmd -> qmanager_atd`; through the broker socket, in-process on `/dev/smd11` when the broker is unreachable | **Same.** Through the socket as root and www-data. In-process (broker off), byte-identical stdout to the old shell `qcmd` for `ATI`, `AT+CSQ`, `AT+CPIN?`, `AT+COPS?`, `AT+CGCONTRDP`, `AT+QCAINFO`, `AT+CVERSION;+CGMM;+CGSN` (`AT+QENG="servingcell"` differed only in live RSRQ/RSSI); unknown command → rc 1, empty stdout, stderr `ERROR: command_failed`; a 4 s held `/tmp/qmanager_at.lock` (the lock path before T4.3) made both clients wait and return rc 0 | RM520N-GL: on-device 2026-10-28 (`<rm520n-unit>`). RG501Q-EU: on-device 2026-10-29 (`<rg501q-unit>`); `install_backend()` links `qcmd` on every model |
+| `qsms` backend (T5.1, T8.1) | QMI WMS in process over `AF_QIPCRTR`; no AT lock, no `/dev/smd11` | **QMI WMS** since 0.7.1 (`client/qsms.rs` `use_wms()` allow-lists `RM520N*` and `RG501Q*`). `qsms status` / `list` passed through the UI CGIs. Sends, deletes, tag writes and an incoming-message indication through `qsms watch` were **not** run here | RG501Q-EU: on-device 2026-10-29 (`<rg501q-unit>`), read-only; WMS reads first proven by the scan 2026-10-28 with `QSMS_BACKEND=wms` (run record `2026-10-28-rg501q-port-scan` (archived at tag `archive/agent-workflow-2026-12`) §3) |
 | WMS store capacity (0x0036) | ME **255** / SM 35 | ME **127** / SM 35. `qsms` reads the size from the modem, so the SMS summary tiles follow it | Both: `qmi_probe`, RM520N-GL 2026-10-27, RG501Q-EU scan 2026-10-28 §1 |
-| QMI lane (`qmi.env` / `qmi.json`, poller `qmi_merge.sh`) | Up: `lte.source: "qmi"`, `device.qmi_state: "up"`, `network.wds` populated | **Same.** Broker log `qmi lane up: nas=up dms=up uim=up wds=up dsd=up`, WDS v4 and v6 clients bound to mux 1. Snapshot matched AT (PCI 135, EARFCN 9485, B28, TAC 49026, cell 36943619, RSRP −121); `status.json` had `lte.source: "qmi"`, `device.qmi_state: "up"`, `qmi_ssr_count` 0 and `network.wds` with the same keys as the RM520N-GL | RM520N-GL: on-device 2026-10-29 (`61368cd2`). RG501Q-EU: on-device 2026-10-29 (`b7e3d6f1`) · [`qmi-lane.md`](./qmi-lane.md) |
+| QMI lane (`qmi.env` / `qmi.json`, poller `qmi_merge.sh`) | Up: `lte.source: "qmi"`, `device.qmi_state: "up"`, `network.wds` populated | **Same.** Broker log `qmi lane up: nas=up dms=up uim=up wds=up dsd=up`, WDS v4 and v6 clients bound to mux 1. Snapshot matched AT (PCI 135, EARFCN 9485, B28, TAC 49026, cell 36943619, RSRP −121); `status.json` had `lte.source: "qmi"`, `device.qmi_state: "up"`, `qmi_ssr_count` 0 and `network.wds` with the same keys as the RM520N-GL | RM520N-GL: on-device 2026-10-29 (`<rm520n-unit>`). RG501Q-EU: on-device 2026-10-29 (`<rg501q-unit>`) · [`qmi-lane.md`](./qmi-lane.md) |
 | `sms_tool` / `atcli_smd11` | Not shipped (T5.1 S6). `retire_legacy_at_binaries()` deletes a leftover copy once `qsms status` / `qcmd AT` answers | **Same** — not shipped; same gated removal (not checked on this device) | Static — `install_rm520n.sh` `retire_legacy_at_binaries()`, `build.sh` |
 
 **Why the per-model gate is "the unit file does not exist", not a unit
@@ -1609,6 +1614,8 @@ Phase B — and they are still hypotheses. Do not promote either to a measured
 fact for RG501Q-EU without probing it. If the boot-ordering deviation does hold,
 it is a real bug on the new target, not a cosmetic difference.
 
+On the RM520N-GL `AT+QDSIM?` returns ERROR, so `AT+QUIMSLOT` is the only SIM-switch command. `AT+QSIMDET` and `AT+QSIMSTAT` report only the active slot, so a backup slot's SIM can be checked only by switching to it.
+
 ## Network interfaces
 
 | Fact | RM520N-GL (SDX65) | RG501Q-EU (SDX55) | How established |
@@ -1618,10 +1625,10 @@ it is a real bug on the new target, not a cosmetic difference.
 | TTL interface | `rmnet+` | *unverified* | on-device |
 | WAN data interface | Not fixed — the `rmnet_dataN` index migrates across attach cycles | Default route `via 10.216.218.18 dev **rmnet_data0**`, mtu 1500, at this boot. Whether the index migrates here is *unverified* (single boot, no attach cycle run) | RM520N-GL: on-device · `wan-profile-management.md:418`. RG501Q-EU: adb 2026-08-25 — device state |
 | LAN / bridge mode | n/a — `eth0` carrier board | **Router mode, not passthrough** — `bridge0` is `192.168.225.1/24` with `MASQUERADE` on `rmnet_data0` | RG501Q-EU: adb 2026-08-25 — device state (see the identity warning at the top) |
-| `bridge0` interface presence | **Present, UP** | **Present, UP** (ifindex 10) | SSH 2026-08-31, both devices (`61368cd2` / `b7e3d6f1`) — `ip link show bridge0`. Matters because every Traffic Engine iptables rule is anchored on `-i bridge0` (`dpi.md`); the row above inferred `bridge0` on the RG501Q-EU from its address, this measured it directly |
-| LAN gateway config (`/etc/data/mobileap_cfg.xml`) | Present; `<APIPAddr>192.168.225.1</APIPAddr>`, `<GatewayURL>` node also present (see `LAN_settings.sh`) | **Present, same schema** — `radio:radio 0755`, 6910 bytes; `<APIPAddr>192.168.225.1</APIPAddr>`, `<GatewayURL>mobileap.qualcomm.com</GatewayURL>` | RG501Q-EU: adb 2026-08-25 (`b7e3d6f1`) — post-reset state |
+| `bridge0` interface presence | **Present, UP** | **Present, UP** (ifindex 10) | SSH 2026-08-31, both devices (`<rm520n-unit>` / `<rg501q-unit>`) — `ip link show bridge0`. Matters because every Traffic Engine iptables rule is anchored on `-i bridge0` (`dpi.md`); the row above inferred `bridge0` on the RG501Q-EU from its address, this measured it directly |
+| LAN gateway config (`/etc/data/mobileap_cfg.xml`) | Present; `<APIPAddr>192.168.225.1</APIPAddr>`, `<GatewayURL>` node also present (see `LAN_settings.sh`) | **Present, same schema** — `radio:radio 0755`, 6910 bytes; `<APIPAddr>192.168.225.1</APIPAddr>`, `<GatewayURL>mobileap.qualcomm.com</GatewayURL>` | RG501Q-EU: adb 2026-08-25 (`<rg501q-unit>`) — post-reset state |
 | Installer completion banner | Prints `https://192.168.225.1`, `/console` and `ssh root@192.168.225.1` as fixed strings (`install_rm520n.sh` `print_summary()`), whatever the LAN address is | **Same** — wrong on any device whose LAN was moved off `192.168.225.1`. Open, not fixed | Static — `install_rm520n.sh` `print_summary()`; noticed on the RG501Q-EU OTA 2026-10-29 |
-| ⚠️ `<DNSMode>` in `/etc/data/mobileap_cfg.xml` | **Present** — `<DNSMode>PROXY</DNSMode>`. Its `<DHCPCfg>` carries `StartIP`, `EndIP`, `LeaseTime`, **plus** `MTU`, `DNSMode`, `IPv4PrimaryAddress`, `IPv4SecondaryAddress` | ⚠️ **Absent — zero `DNSMode` hits in the whole file.** Its `<DHCPCfg>` holds only `StartIP`, `EndIP`, `LeaseTime`. This firmware ships **no DNS-mode selector**, so proxy is its only mode; absent is "the question does not exist here", not "unknown" | on-device 2026-09-04, both devices (`61368cd2` / `b7e3d6f1`) — see the section below and [`custom-dns.md`](./custom-dns.md) |
+| ⚠️ `<DNSMode>` in `/etc/data/mobileap_cfg.xml` | **Present** — `<DNSMode>PROXY</DNSMode>`. Its `<DHCPCfg>` carries `StartIP`, `EndIP`, `LeaseTime`, **plus** `MTU`, `DNSMode`, `IPv4PrimaryAddress`, `IPv4SecondaryAddress` | ⚠️ **Absent — zero `DNSMode` hits in the whole file.** Its `<DHCPCfg>` holds only `StartIP`, `EndIP`, `LeaseTime`. This firmware ships **no DNS-mode selector**, so proxy is its only mode; absent is "the question does not exist here", not "unknown" | on-device 2026-09-04, both devices (`<rm520n-unit>` / `<rg501q-unit>`) — see the section below and [`custom-dns.md`](./custom-dns.md) |
 | Outbound IP reachability | n/a | DNS resolves (`10.151.151.44`, `10.151.151.48`); **TCP connects but payloads are reset** — `1.1.1.1:443` connects in 88 ms then `gnutls_handshake() failed: Error in the pull function`; `http://example.com/` → `curl (56) Recv failure: Connection reset by peer`. Cause *unverified* | RG501Q-EU: adb 2026-08-25 — device state |
 | Counter orientation (`/proc/net/dev`) | normal (rx=DL, tx=UL) | *unverified* — see the orientation note below | `data-counter-platform-matrix.md` — already per-SoC |
 
@@ -1655,7 +1662,7 @@ hypothesis to test, never as a known value.
 
 Both devices ran the patched CGI from `/tmp`; the installed copy was left untouched.
 
-| Check | RG501Q-EU (`b7e3d6f1`) | RM520N-GL (`61368cd2`) |
+| Check | RG501Q-EU (`<rg501q-unit>`) | RM520N-GL (`<rm520n-unit>`) |
 | --- | --- | --- |
 | `GET` before | `dnsMode:"UNKNOWN"`, `available:false`, `currentUpstream:[]`, `currentSource:"unknown"` | `dnsMode:"PROXY"`, `available:true`, two carrier resolvers, `currentSource:"carrier"` |
 | `GET` after | `dnsMode:"ABSENT"`, `available:true`, `["10.151.151.44","10.151.151.48"]`, `currentSource:"carrier"` | **byte-identical to before** — no regression |
@@ -1692,7 +1699,7 @@ above is exactly that situation).
 | --- | --- | --- | --- |
 | Core | Single-core ARMv7-A Cortex-A7 @ ~1.2 GHz | *unverified* | on-device · `docs/BACKEND.md:1647` |
 | RAM | 178 MB + ~91 MB zram swap | *unverified* | on-device |
-| Float ABI | `vfp vfpv3 vfpv4 neon` in `/proc/cpuinfo` — armhf hard-float runs natively | **Same** — `/proc/cpuinfo` `Features:` line carries `vfp vfpv3 vfpv4 neon`; hard-float binaries are safe | RM520N-GL: on-device `/proc/cpuinfo`. RG501Q-EU: adb 2026-08-25 (`b7e3d6f1`) — confirmed live by running the hard-float `atcli_smd11` (`e_flags 0x5000400`, VFP bit set) via `atcli_smd11 'AT'`, which returned the command echo + `OK`, exit 0, no `SIGILL` |
+| Float ABI | `vfp vfpv3 vfpv4 neon` in `/proc/cpuinfo` — armhf hard-float runs natively | **Same** — `/proc/cpuinfo` `Features:` line carries `vfp vfpv3 vfpv4 neon`; hard-float binaries are safe | RM520N-GL: on-device `/proc/cpuinfo`. RG501Q-EU: adb 2026-08-25 (`<rg501q-unit>`) — confirmed live by running the hard-float `atcli_smd11` (`e_flags 0x5000400`, VFP bit set) via `atcli_smd11 'AT'`, which returned the command echo + `OK`, exit 0, no `SIGILL` |
 | `aarch64` | Will not run | *unverified* | inferred from ARMv7-A |
 | glibc | 2.31 | *unverified* | on-device |
 | Kernel | `5.4.210-perf` | **`4.14.206`** PREEMPT | RM520N-GL: on-device 2026-05-09. RG501Q-EU: adb 2026-08-24 · `rg501q-bringup.md` — stock firmware |
@@ -1716,26 +1723,8 @@ has VFP, not that every future binary's other assumptions hold.
 
 ### Test-device credentials are singular
 
-Every SSH reference in the repo uses one flat triad — `MODEM_IP`,
-`MODEM_SSH_USER`, `MODEM_SSH_PASSWORD` — with no device qualifier. Probing a
-second modem requires either a per-device prefix or a selector variable.
-
-Three files plus one agent memory hardcode the single-device assumption:
-
-| File | What assumes one device |
-| --- | --- |
-| `CLAUDE.md` | "Credentials are in `.env`" — the Live Device Access section |
-| `.claude/agents/modem-investigator.md` | The canonical PowerShell connection snippet |
-| `.claude/agents/busybox-portability-checker.md` | Same snippet, restated |
-| `.claude/agent-memory/modem-investigator/stale_env_ssh_password.md` | "ask the user to refresh `MODEM_SSH_PASSWORD`" — no notion of *which* device |
-
-**Deliberately not solved in Phase A0.** Choosing a scheme without a second
-device to test it against is guesswork; it is a Phase-B prerequisite. Never print
-a credential value into a transcript — reference variable names only.
-
-The RG501Q-EU has so far been reached over **adb** (serial `b7e3d6f1`), not SSH,
-which sidesteps the credential problem but not the `192.168.225.1` address
-collision — see the identity warning at the top.
+Resolved by the `qm-device` server (C1.8): agents pass a device id (`rm520n`, `rg501q`) and the
+server reads its own machine-local inventory, so no instruction names a credential.
 
 ## Open questions for Phase B
 

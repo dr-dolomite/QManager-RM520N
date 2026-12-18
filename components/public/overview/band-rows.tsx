@@ -1,3 +1,6 @@
+// Rows of the public overview's band card: the carrier meter rows, the aggregate fallback
+// row and the metric toggle.
+
 "use client";
 
 import { useEffect, useId, useState } from "react";
@@ -36,18 +39,12 @@ const CHIP_W = "w-[2.625rem]"; // 42px
 const METER_H = "h-[0.4375rem]"; // 7px
 const VALUE_W = "w-[4.125rem]"; // 66px
 export const ROW_GAP = "gap-[0.6875rem]"; // 11px
-export const ROW_STACK_GAP = "gap-[0.5625rem]"; // 9px
+export const ROW_STACK_GAP = "gap-2"; // 8px
 export const BAND_ROW_SHAPE = { CHIP_W, METER_H, VALUE_W } as const;
 
-// =============================================================================
-// SegmentedMetricToggle
-// =============================================================================
-// Motion Guide recipe 09/02: the active pill TRAVELS. One motion.span rendered
-// inside whichever segment is active, sharing a layoutId, so motion tweens the
-// box between positions instead of cross-fading two fills. The layoutId is
-// instance-scoped via `useId`, and the `settled` guard is what stops the pill
-// sliding in from nowhere on first paint.
-// =============================================================================
+// The active toggle pill travels (Motion Guide recipe 09/02): one motion.span with a shared
+// layoutId in the active segment. The id is instance-scoped via `useId`, and `settled`
+// stops the pill sliding in from nowhere on first paint.
 
 export function SegmentedMetricToggle({
   value,
@@ -105,20 +102,10 @@ export function SegmentedMetricToggle({
   );
 }
 
-// =============================================================================
-// Meter
-// =============================================================================
-// Recipe 07: scaleX from 0 on FIRST PAINT ONLY. A poll-driven retarget settles
-// on the everyday curve — never a re-grow from zero, and never an animated
-// `width`.
-//
-// The step is `rowCascadeDelay()`, i.e. STAGGER_STEP_ROWS. It used to be a local
-// 40ms constant declared in this file, which made it a THIRD entrance stagger
-// step in a system that permits exactly two — 120ms for cards, 80ms for rows
-// sharing one card's border. These meters are the second kind, so they take the
-// row step and they take it BY REFERENCE, which also buys them the shared
-// ROW_CASCADE_MAX_INDEX cap: an unbounded index × step would make the eleventh
-// carrier in a list wait for its bar.
+// Recipe 07: scaleX from 0 on first paint only. A poll-driven retarget settles on the
+// everyday curve, never a re-grow from zero or an animated `width`. The delay takes the row
+// step by reference (`rowCascadeDelay()`), which also buys the shared ROW_CASCADE_MAX_INDEX
+// cap.
 
 function QualityMeter({
   percent,
@@ -126,11 +113,9 @@ function QualityMeter({
   entranceIndex,
 }: {
   /**
-   * Fill length, or `null` for "no reading" — which renders the TRACK ALONE,
-   * with no fill element at all. Not the same as `0`: a zero-length ramp-tinted
-   * bar says "we measured something terrible", and this state is "we measured
-   * nothing" (DESIGN.md > Quality bars). Arrives paired with a `null`
-   * `barClass`, because it is the same absence seen from the colour side.
+   * Fill length, or `null` for "no reading": the track alone, no fill element. Not `0`,
+   * which would draw a tinted bar saying "measured something terrible" (DESIGN.md >
+   * Quality bars). Paired with a `null` `barClass`.
    */
   percent: number | null;
   barClass: string | null;
@@ -173,10 +158,6 @@ function QualityMeter({
   );
 }
 
-// =============================================================================
-// BandRow
-// =============================================================================
-
 export function BandRow({
   band,
   reachable,
@@ -190,11 +171,9 @@ export function BandRow({
   t: TranslateFn;
   entranceIndex: number | null;
 }) {
-  // `overview.sh:48` forwards `carrier_components[].sinr` verbatim, which on an
-  // LTE carrier is AT+QCAINFO's RAW RSSNR field — 251 where the real SINR is
-  // 8 dB. `getSignalQuality()` now refuses to rate that, but the printed number
-  // and the meter read `value` directly, so the boundary has to be here too or
-  // the splash keeps showing the lie in two of its three channels.
+  // `overview.sh:48` forwards `carrier_components[].sinr` verbatim, which on LTE is
+  // AT+QCAINFO's raw RSSNR (251 where the real SINR is 8 dB). `getSignalQuality()` refuses to
+  // rate it, but the number and the meter read `value` directly, so the boundary is here too.
   const value = normalizeMetricValue(
     metric === "rsrp" ? band.rsrp : band.sinr,
     metric,
@@ -204,19 +183,16 @@ export function BandRow({
     ? getSignalQuality(value, thresholds)
     : "none";
   const textClass = qualityValueClass(quality, reachable);
-  // Colour and length are decided ONCE, together: the bar is drawn exactly when
-  // the ramp has a stop to draw it in. Deriving the percentage independently is
-  // how an unread carrier ends up with a zero-length tinted fill.
+  // Colour and length are decided once, together, so an unread carrier never gets a
+  // zero-length tinted fill.
   const barClass = qualityBarClass(quality, reachable);
   const percent = barClass != null ? signalToProgress(value, thresholds) : null;
 
   return (
     <div className={cn("flex items-center", ROW_GAP)}>
-      {/* IDENTITY tag — which radio this carrier is, never how healthy it is.
-          The Two-Form Rule: identity is ink and outline, never a large tinted
-          container block, so this is a `Tag` and not a filled `Badge`. The
-          11px step is the pre-auth scale's eyebrow and does not travel to the
-          app scale — it must survive the merge with `Tag`'s own `text-xs`. */}
+      {/* Identity tag: which radio, never how healthy. A `Tag`, not a filled `Badge` (Two-Form
+          Rule). The 11px step is the pre-auth eyebrow and must survive the merge with the
+          `Tag`'s own `text-xs`. */}
       <Tag
         variant={isNrBand(band.band) ? "nr" : "lte"}
         className={cn(
@@ -245,12 +221,9 @@ export function BandRow({
               [metric]: minusSign(value),
             })
           : t("overview.field.empty")}
-        {/* Adjacent ramp stops sit deliberately BELOW the 0.05 CVD separation
-            floor — bar length is what tells them apart, and length is not a
-            channel a screen reader has. The word is the ramp's non-visual half,
-            so a tinted figure without it is a bug, not a nicety. Only rendered
-            where the tint is a ramp stop: an untinted "—" has no verdict to
-            announce. */}
+        {/* Adjacent ramp stops sit below the 0.05 CVD separation floor, so bar length tells
+            them apart, and a screen reader has no length. The word is the ramp's non-visual
+            half. An untinted dash has no verdict to announce. */}
         {barClass != null && (
           <span className="sr-only"> {t(`overview.quality.${quality}`)}</span>
         )}
@@ -260,10 +233,8 @@ export function BandRow({
 }
 
 /**
- * Aggregate fallback row — shown when the poller reports no carrier components
- * (e.g. an attach in progress), so the selected metric is never simply dropped.
- * Same anatomy, with a neutral metric label where the identity chip sits: there
- * is no single radio to name here, so the slot must not claim one.
+ * Aggregate fallback row, shown when the poller reports no carrier components. The identity
+ * slot holds a neutral metric label, because there is no single radio to name.
  */
 export function AggregateBandRow({
   metric,
@@ -278,13 +249,7 @@ export function AggregateBandRow({
   entranceIndex: number | null;
   t: TranslateFn;
 }) {
-  // Everything the row needs follows from the metric, so the caller passes the
-  // metric and nothing else. It previously passed the label, the thresholds and
-  // the measurement suffix as three separate props, and that suffix arrived as
-  // a bare English string chosen in the card — an untranslated literal in the
-  // one row on this surface that had one. `BandRow` eleven lines up already
-  // routes both it and the empty state through `t()`, so this was the same file
-  // disagreeing with itself rather than a missing convention.
+  // The caller passes the metric alone; label, thresholds and suffix follow from it.
   const label = t(`overview.metrics.${metric}`);
   const thresholds = BAND_METRIC_THRESHOLDS[metric];
   const quality: SignalQuality = reachable
@@ -296,11 +261,8 @@ export function AggregateBandRow({
 
   return (
     <div className={cn("flex items-center", ROW_GAP)}>
-      {/* `neutral`, not a filled chip: this sits in the SAME slot as the
-          per-band identity tags above it, and once those became outlines a
-          lone filled pill in the column read as a different kind of thing
-          rather than as the aggregate of the same thing. It is metadata with
-          no honest hue, which is exactly what the neutral tag is for. */}
+      {/* `neutral`, not a filled chip: this sits in the slot of the outline identity tags,
+          and a lone filled pill would read as a different kind of thing. */}
       <Tag
         variant="neutral"
         className={cn(

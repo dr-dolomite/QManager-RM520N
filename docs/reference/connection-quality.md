@@ -1,6 +1,6 @@
 # Connection Quality
 
-> **Applies to:** RM520N-GL (SDX65) · verified 2026-10-11 (unification run, serial `61368cd2`)
+> **Applies to:** RM520N-GL (SDX65) · verified 2026-10-11 (unification run, serial `<rm520n-unit>`)
 > **RG501Q-EU (SDX55):** the pipeline itself is unverified there — but the three [platform facts](#platform-facts-that-shape-this-design) the probe chain depends on (`ping`, `timeout`, DNS caching) were measured on **both** devices on 2026-09-01. See [`platform-matrix.md`](./platform-matrix.md)
 
 "Connection Quality" is the **measurement / telemetry** side of QManager's connectivity stack — the part that *observes* how good the internet link is and turns raw probe results into latency, jitter, and packet-loss numbers the UI can chart. It is deliberately separate from the [Connection Watchdog](connection-watchdog.md), which is the **recovery** side — the state machine that *acts* when the link goes down. This document covers the producer→poller consumer chain that feeds the Connection Quality page (`/monitoring/connection-quality`) and the dashboard's Connection Quality card. It does **not** re-document the watchdog's recovery ladder — see the sibling doc for that.
@@ -102,6 +102,10 @@ The two IPv4-literal legs are what covers resolver failure specifically, so a de
 
 **(b) A DNS-hijacking captive portal reads as CONNECTED.** Such a portal resolves the hostname to *itself*, answers the ping, and the daemon calls the link up. This is the direct cost of the settled no-intercept decision, not a bug to be fixed — any design pressure toward a "why did it fail" field is out of scope for this surface. See [Known tradeoffs and the ICMP regression path](#known-tradeoffs-and-the-icmp-regression-path) for the wider history.
 
+### Reading a 100% ICMP loss
+
+With ICMP at 100% loss, probe ICMP to 1.1.1.1, DNS, and TCP to a literal IP. DNS working with an instant TCP reset points to a carrier walled garden, and a timeout points to a routing outage. ICMP-only loss with working TCP means the carrier filters ICMP.
+
 ### Why the tri-state is gone
 
 The previous Rust daemon used an **HTTP/204** probe specifically because ICMP to common DNS anycast IPs (`1.1.1.1`, `8.8.8.8`) was observed to be **100 % dropped by this project's cellular carrier** on the `rmnet` interface — an ICMP check would have reported the link permanently down (this is captured in project memory: *"Carrier drops ICMP to common DNS IPs on rmnet"*). The HTTP content check also yielded a third state, `limited`, that distinguished a **carrier intercept** (billing/data-cap/activation walled garden answering with a `200`/`302` instead of `204`) from a real outage.
@@ -200,7 +204,7 @@ Invariants:
 - **Every exec pins `</dev/null`**, and the write is `mktemp` + `chmod 644` + `mv` as root.
 - **The poller trusts it only while fresh.** `read_dns_data` publishes `connectivity.dns_lookup_ms` as a number only when `ok` is `true` and the file's `mono` age is 0–180 s (`DNS_MAX_AGE_SEC`); otherwise `null`. `dns_resolver` follows the same freshness gate. A stale number is never shown.
 
-Measured on RM520N-GL `61368cd2`: live resolver `10.151.151.44` → `{"ms":250,"ok":true}`; dead `192.0.2.1` → `ms: null, ok: false` after 5.08 s; during a simulated 2-minute outage `dns_lookup_ms` read `null` and returned within 15 s of the restore.
+Measured on RM520N-GL `<rm520n-unit>`: live resolver `10.151.151.44` → `{"ms":250,"ok":true}`; dead `192.0.2.1` → `ms: null, ok: false` after 5.08 s; during a simulated 2-minute outage `dns_lookup_ms` read `null` and returned within 15 s of the restore.
 
 ### Config and live reload
 
@@ -236,8 +240,8 @@ Per-field JSON keys (`interval_sec`, `fail_secs`, `recover_secs`, `history_secs`
 
 Every figure below is **quoted from the on-device measurement record of 2026-09-01**, taken during the recon phase of this redesign. They are the evidence the design rests on — do not treat them as fresh readings, and re-measure before relying on one in a new context. Device identity was proven per capture:
 
-- **RM520N-GL** — serial `61368cd2`, SDX6X, BusyBox 1.31.1. The failure-case device (no data load at the time).
-- **RG501Q-EU** — serial `b7e3d6f1`, SDX55, BusyBox 1.29.3. The healthy device — the only one that could demonstrate the short-circuit path.
+- **RM520N-GL** — serial `<rm520n-unit>`, SDX6X, BusyBox 1.31.1. The failure-case device (no data load at the time).
+- **RG501Q-EU** — serial `<rg501q-unit>`, SDX55, BusyBox 1.29.3. The healthy device — the only one that could demonstrate the short-circuit path.
 
 | What | Measured | Device |
 |------|----------|--------|
@@ -247,7 +251,7 @@ Every figure below is **quoted from the on-device measurement record of 2026-09-
 | Dead-DNS-server cost | **10.20s** | RG501Q-EU |
 | Cold hostname resolve (no data plan) | **0.37s** for `cloudflare.com` | RM520N-GL |
 
-Parallel-cycle rewrite, measured 2026-11-07 on RM520N-GL `61368cd2` (`cycle_ms` from the cache; ICMP echo dropped on `rmnet+`, DNS still answering):
+Parallel-cycle rewrite, measured 2026-11-07 on RM520N-GL `<rm520n-unit>` (`cycle_ms` from the cache; ICMP echo dropped on `rmnet+`, DNS still answering):
 
 | What | Measured |
 |------|----------|
@@ -395,7 +399,7 @@ The chain, layer by layer:
 2. `qmanager_poller` read it as `(.connectivity // "unknown")` and emitted the result through `jq --arg`, which forces a JSON **string**. So `connectivity.state` in `status.json` was permanently the string `"unknown"` — never `null`, which is what the type's own doc comment claimed the pipeline could produce.
 3. `buildInternetChip()` guarded with `if (c?.state)`. `"unknown"` is truthy, so the documented rolling-upgrade fallback to `internet_available` beneath it was **unreachable code**, and the switch landed in `default:` every time: a grey chip with a minus-in-circle glyph over a healthy link. The amber branch had never rendered in production.
 
-Three layers each had a guard that would have caught this — the daemon's key list, the poller's `//` default, the component's truthiness test — and all three were written assuming one of the others was authoritative. Confirmed on live hardware (RM520N-GL, serial `61368cd2`): `internet_available: false`, `status: "disconnected"`, `packet_loss_pct: 100` — all correct — sitting beside `state: "unknown"`, the one field the component read.
+Three layers each had a guard that would have caught this — the daemon's key list, the poller's `//` default, the component's truthiness test — and all three were written assuming one of the others was authoritative. Confirmed on live hardware (RM520N-GL, serial `<rm520n-unit>`): `internet_available: false`, `status: "disconnected"`, `packet_loss_pct: 100` — all correct — sitting beside `state: "unknown"`, the one field the component read.
 
 What to take from it when editing this pipeline:
 
@@ -558,7 +562,7 @@ Each step accepts only an integer 1–1440; the fallbacks exist for OTA'd device
 
 The down SMS is not deferred while the recovery ladder runs; the old freeze during `during_recovery` is gone. Routing and capability rules are in [alerts.md](alerts.md).
 
-Measured on RM520N-GL `61368cd2` (driver in `/tmp`, dispatch stubbed): a 2-minute outage logged exactly `internet_lost` + `internet_restored` and sent nothing (under the 5-minute wait); a 10-minute outage logged the same two records, sent the SMS at 5 min and restored on SMS, email and Discord; a degraded spell logged one `high_packet_loss` / `packet_loss_recovered` pair, and a 300/100/300 ms flicker logged nothing.
+Measured on RM520N-GL `<rm520n-unit>` (driver in `/tmp`, dispatch stubbed): a 2-minute outage logged exactly `internet_lost` + `internet_restored` and sent nothing (under the 5-minute wait); a 10-minute outage logged the same two records, sent the SMS at 5 min and restored on SMS, email and Discord; a degraded spell logged one `high_packet_loss` / `packet_loss_recovered` pair, and a 300/100/300 ms flicker logged nothing.
 
 ---
 

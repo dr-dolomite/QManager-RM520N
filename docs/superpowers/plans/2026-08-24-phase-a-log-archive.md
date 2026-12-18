@@ -167,7 +167,7 @@ $ ls …json.tmp       -> No such file or directory   (nothing stranded)
 
 #### Gate evidence — RM520N-GL, read-only, NO install run
 
-Device was disconnected twice this session and reconnected by the user. **Identity proven before trusting the capture** — `MODEM_IP` is `192.168.225.1` and the RG501Q's `bridge0` claims the *same address*, so the connection was verified to be the right device before anything was recorded: `Project Name: RM520NGL_VC` / `SDX6X`, `androidboot.serialno=61368cd2` (the RG501Q is `b7e3d6f1`).
+Device was disconnected twice this session and reconnected by the user. **Identity proven before trusting the capture** — `MODEM_IP` is `192.168.225.1` and the RG501Q's `bridge0` claims the *same address*, so the connection was verified to be the right device before anything was recorded: `Project Name: RM520NGL_VC` / `SDX6X`, `androidboot.serialno=<rm520n-unit>` (the RG501Q is `<rg501q-unit>`).
 
 | # | Item | Baseline 08:32 | Measured 01:32 UTC | Verdict |
 | --- | --- | --- | --- | --- |
@@ -248,7 +248,7 @@ Device was disconnected twice this session and reconnected by the user. **Identi
 
 **The user factory-reset the RG501Q-EU** (not the RM520N-GL — proven, see below). Reason: it shipped with a pre-installed **`simpleadmin-go`** — a third-party fork of the user's own earlier SimpleAdmin project — which was holding `/dev/smd11` and corrupting our probes. The device is now stock-fresh: no SimpleAdmin Go, no QManager.
 
-**Identity proven by measurement, not inference.** SSH and adb were both unavailable, so the investigator used a **third transport that is in none of our docs**: the Quectel USB AT port the Windows host enumerates as a COM port (`COM24`, matched to USB serial `B7E3D6F1` via a PnP parent lookup). Read-only probe, 2026-08-25 07:41:49:
+**Identity proven by measurement, not inference.** SSH and adb were both unavailable, so the investigator used a **third transport that is in none of our docs**: the Quectel USB AT port the Windows host enumerates as a COM port (`COM24`, matched to USB serial `<rg501q-unit>` via a PnP parent lookup). Read-only probe, 2026-08-25 07:41:49:
 
 ```
 ATI     -> Quectel / RG501Q-EU / Revision: RG501QEUAAR12A11M4G
@@ -257,7 +257,7 @@ AT+CGSN -> 863436050940776
 AT+QCFG="usbcfg" -> +QCFG: "usbcfg",0x2C7C,0x0800,1,1,1,1,1,0,0
 ```
 
-**Consequence 1 — the RG501Q has NO SHELL TRANSPORT.** The reset reverted the USB composition to stock: PID changed `0x0801` → `0x0800` and the `MI_06 ADB Interface` is gone (measured against the host's stale PnP entries for the same serial). SSH has never existed on that device, so adb was the only shell. **Any doc, brief, or tracker row that lists `adb -s b7e3d6f1 shell` as the access method for the RG501Q is now WRONG.** Restoring it needs an `AT+QCFG="usbcfg",...` **write**. The investigator refused it (correctly — unauthorized), and **the user has taken this on themselves**; as of this checkpoint they were still working through it and hit trouble.
+**Consequence 1 — the RG501Q has NO SHELL TRANSPORT.** The reset reverted the USB composition to stock: PID changed `0x0801` → `0x0800` and the `MI_06 ADB Interface` is gone (measured against the host's stale PnP entries for the same serial). SSH has never existed on that device, so adb was the only shell. **Any doc, brief, or tracker row that lists `adb -s <rg501q-unit> shell` as the access method for the RG501Q is now WRONG.** Restoring it needs an `AT+QCFG="usbcfg",...` **write**. The investigator refused it (correctly — unauthorized), and **the user has taken this on themselves**; as of this checkpoint they were still working through it and hit trouble.
 
 **Consequence 2 — the whole RG501Q fresh-state census is `*unverified*`.** `jq`, `opkg`, `/opt`, `lighttpd`, leftover QManager artifacts, `/proc/cmdline` `ro` status, `/proc/mounts` volume backing, `/tmp` `noexec` — **none of it was measurable and none of it was guessed.**
 
@@ -467,7 +467,7 @@ Remaining for the fuller proof, whose inputs are now settled: BusyBox 1.31.1 `tr
 
 #### ▶ HOW TO RESUME — do these in order
 
-1. **Confirm ADB is back on the RG501Q.** The user is restoring it via `AT+QCFG="usbcfg",...` themselves. Verify with `adb devices -l`; the serial should be `b7e3d6f1` and the USB PID should return to `0x0801`.
+1. **Confirm ADB is back on the RG501Q.** The user is restoring it via `AT+QCFG="usbcfg",...` themselves. Verify with `adb devices -l`; the serial should be `<rg501q-unit>` and the USB PID should return to `0x0801`.
 2. ~~Capture the RM520N-GL "before" baseline~~ — ✅ **DONE 2026-08-25 08:32–08:36.** See the baseline section above. G2 passed, `platform.json` absent, `jq`/`tr` censused, Q8 mostly discharged. **This no longer blocks anything.**
 3. **Build T2** against the 10 constraints above — NOT against the plan's Steps as written. `EnterWorktree` from `development` (verify `git merge-base HEAD development == git rev-parse HEAD`), copy `.env` in, skip `bun install` (backend-only change). **Carry the item-6 correction into the gate: `hw_profile.sh` is present-and-dormant on the device, not absent.**
 4. **Do NOT run the installer on the RM520N-GL to prove anything.** It is read-only for this entire phase and is the baseline the gate is measured against. The `tr`/JSON proof (Q8) needs a small scratch probe writing to `/tmp`, not an install.

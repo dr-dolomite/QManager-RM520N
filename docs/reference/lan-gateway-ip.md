@@ -33,7 +33,7 @@ grep dhcp-range /var/run/data/dnsmasq.conf.bridge0
 
 ## Factory values (RM520N-GL)
 
-Measured 2026-10-28 on serial `61368cd2`, firmware `RM520NGLAAR03A03M4G_A0.304`, before any QManager edit:
+Measured 2026-10-28 on serial `<rm520n-unit>`, firmware `RM520NGLAAR03A03M4G_A0.304`, before any QManager edit:
 
 | Field | Factory value |
 | --- | --- |
@@ -222,7 +222,7 @@ Either of these works over SSH as root:
 
 The vendor schema of `mobileap_cfg.xml` is the same on the RG501Q-EU. Its `bridge0` was moved by hand on 2026-08-25 to `192.168.120.1/24` with `sed -i` on `APIPAddr`, `StartIP` and `EndIP` plus `AT+CFUN=1,1`; see [`platform-matrix.md`](./platform-matrix.md) > Device access. A pre-edit copy was left at `/etc/data/mobileap_cfg.xml.bak-1787634825`.
 
-The RG501Q-EU has no `xmllint`, which is why the library reads with `awk` (until 2026-10-31 every path here needed it and GET answered `lan_read_failed`). Measured on serial `b7e3d6f1`, 2026-10-31, with the library run from `/tmp`:
+The RG501Q-EU has no `xmllint`, which is why the library reads with `awk` (until 2026-10-31 every path here needed it and GET answered `lan_read_failed`). Measured on serial `<rg501q-unit>`, 2026-10-31, with the library run from `/tmp`:
 
 - `qm_lan_read` returns `192.168.120.1 255.255.255.0 192.168.120.20 192.168.120.60`, as root and as `www-data`.
 - `qm_lan_write` on a copy changes only the three target lines and keeps `1001:1001` `0755`.

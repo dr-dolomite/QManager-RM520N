@@ -1,3 +1,5 @@
+// Carrier-aggregation card: a proportional bar of the active carriers and one tile per carrier.
+
 "use client";
 
 import * as React from "react";
@@ -41,10 +43,9 @@ interface CarrierAggregationProps {
    *  clock must not run on snapshots the app is already disowning. */
   isStale: boolean;
   /**
-   * Browser wall-clock ms at which the snapshot behind `carriers` ARRIVED, from
-   * `useModemStatus`. This is the release clock, and it is a prop rather than a
-   * render-time `Date.now()` on purpose — see the note at the reconcile call.
-   * `null` before the first snapshot lands.
+   * Browser wall-clock ms at which the snapshot behind `carriers` arrived, from
+   * `useModemStatus`: the release clock. A prop, not a render-time `Date.now()` (see
+   * the reconcile call). `null` before the first snapshot lands.
    */
   receivedAtMs: number | null;
 }
@@ -67,6 +68,19 @@ function segmentTone(c: ResolvedCarrier): string {
     : "bg-lte-container text-on-lte-container";
 }
 
+/**
+ * Shows a band label once the segment's content box can hold it. The class strings are
+ * literal because Tailwind reads them from source. Widths measured at text-sm
+ * font-semibold: 2 characters 17px, 3 characters 25 to 26px, 4 characters 35px; each
+ * step adds a few px of slack. A longer label keeps the old 44px.
+ */
+function bandShowClass(band: string): string {
+  if (band.length <= 2) return "@md/ca:@min-[1.25rem]/seg:block";
+  if (band.length === 3) return "@md/ca:@min-[1.75rem]/seg:block";
+  if (band.length === 4) return "@md/ca:@min-[2.25rem]/seg:block";
+  return "@md/ca:@min-[2.75rem]/seg:block";
+}
+
 function tileTone(c: ResolvedCarrier): string {
   if (c.released) return "bg-surface-container-high text-on-surface-variant";
   return c.technology === "NR"
@@ -75,16 +89,10 @@ function tileTone(c: ResolvedCarrier): string {
 }
 
 /**
- * The role chip inverts its tile: the tile's ink becomes the chip's fill. Both
- * sides of the pair are measured and WCAG contrast is symmetric, so inverting
- * preserves the ratio while staying legible when the container fill washes out
- * in sunlight.
- *
- * Deliberately NOT a `Badge` status variant. This labels which carrier a tile
- * is, not how it is doing, and every Badge status role is itself a container
- * fill: putting one on an already-container-filled tile would sit two adjacent
- * tones on top of each other and lose the chip. The Filled-Chip Rule governs
- * status indicators; this is an identifier.
+ * The role chip inverts its tile: the tile's ink becomes the chip's fill, which
+ * keeps the measured contrast and stays legible when the container washes out in
+ * sunlight. Not a `Badge` status variant: this identifies the carrier, and a status
+ * container fill on a container-filled tile would lose the chip (Filled-Chip Rule).
  */
 function roleChipTone(c: ResolvedCarrier): string {
   if (c.released) return "bg-on-surface-variant text-surface-container-high";
@@ -93,27 +101,17 @@ function roleChipTone(c: ResolvedCarrier): string {
     : "bg-on-lte-container text-lte-container";
 }
 
-/** Only ever called for a live carrier: a released tile shows its release copy
- *  where the meter would be, because a quality bar on a carrier that is gone
- *  would be reporting a measurement nothing is taking. */
+/** Live carriers only: a released tile shows its release copy where the meter would be. */
 function meterFillTone(c: ResolvedCarrier): string {
   return c.technology === "NR" ? "bg-primary" : "bg-lte";
 }
 
 /**
- * The card heading, drawn by all THREE branches — loading, empty and loaded.
- *
- * Both lines are constants, so neither was ever unknown and neither is
- * skeletoned: the loading branch draws the REAL heading and placeholders only
- * the two things that are actually data. That matters more here than on an
- * ordinary card, because this skeleton is ALSO the fade-out overlay (see the
- * crossfade shell below) — a title placeholder in it would be a grey box
- * fading out on top of the very title it was standing in for.
- *
- * The children are the status chip and the aggregate figure, and they stay ON
- * the title line rather than moving to a `CardAction`. A `CardHeader` grid
- * would park them at the right edge; this row wraps at phone width instead,
- * and the chip belongs beside the words it qualifies.
+ * The card heading, drawn by all three branches (loading, empty, loaded). Both lines
+ * are constants, so neither is skeletoned: this skeleton is also the fade-out
+ * overlay, where a title placeholder would fade on top of the real title. The
+ * children stay on the title line, not in a `CardAction`, so they wrap at phone
+ * width beside the words they qualify.
  */
 function AggregationHeading({ children }: { children?: React.ReactNode }) {
   const { t } = useTranslation("dashboard");
@@ -132,10 +130,8 @@ function AggregationHeading({ children }: { children?: React.ReactNode }) {
 }
 
 /**
- * Extracted so the loading branch and the crossfade overlay render the SAME
- * geometry from one definition. Two copies would drift, and a skeleton that has
- * drifted from the thing it stands in for is the Skeleton-Mirror Rule failing
- * silently — the handoff would show as a jump rather than a fade.
+ * Shared by the loading branch and the crossfade overlay, so both render one
+ * geometry (Skeleton-Mirror Rule).
  */
 function AggregationSkeleton() {
   return (
@@ -147,9 +143,10 @@ function AggregationSkeleton() {
       {/* Matches the chain's own responsive height, or the page reflows 16px
           at phone width the moment data lands. */}
       <Skeleton className="h-8 w-full rounded-tile @md/ca:h-12" />
+      {/* The tile is 96px: py-3 (24), a 24px chip row, a 16px caption row, a 16px meter row and two gap-2 (16). Keep in step with the loaded tile. */}
       <div className="grid grid-cols-1 gap-3 @md/ca:grid-cols-2 @3xl/ca:grid-cols-4">
         {Array.from({ length: 4 }).map((_, i) => (
-          <Skeleton key={i} className="h-[92px] rounded-tile" />
+          <Skeleton key={i} className="h-24 rounded-tile" />
         ))}
       </div>
     </Card>
@@ -165,40 +162,19 @@ export function CarrierAggregationComponent({
 }: CarrierAggregationProps) {
   const { t } = useTranslation("dashboard");
 
-  // Release history lives here because the backend keeps none: a dropped SCC
-  // simply stops appearing in the snapshot. Retention is this client's own
-  // observation and resets on reload, which is why it can be shown honestly.
+  // Release history lives here because the backend keeps none: a dropped SCC just
+  // stops appearing. Retention is this client's own observation and resets on reload.
   //
-  // While the data is stale the chain freezes instead of reconciling. Any
-  // failed AT read empties carrier_components wholesale, so a modem stall
-  // longer than the grace window would otherwise have us announce "released"
-  // for carriers that never went anywhere, on the same screen where the
-  // stale-data banner is saying the readings cannot be trusted.
-  // The release clock is the snapshot's ARRIVAL time, threaded in from
-  // `useModemStatus`, not a `Date.now()` read here. Three reasons, in order of
-  // how much they matter:
+  // While stale the chain freezes: a failed AT read empties carrier_components
+  // wholesale, so a long stall would announce "released" for carriers that never left.
   //
-  // 1. Correctness. `lastSeenMs` means "when did a poll last contain this
-  //    carrier". A render timestamp answers a different question, because this
-  //    component re-renders for reasons that are not polls — the `handoff`
-  //    state below is one. Every such render used to advance the clock and get
-  //    committed by the effect, so the 6s grace window was measuring time since
-  //    the last render that happened to include a carrier, and a burst of
-  //    unrelated re-renders could carry a carrier across the release threshold
-  //    with no new data behind it.
-  // 2. Purity. Render is now a function of its props: the same snapshot
-  //    reconciles to the same chain however many times React invokes this
-  //    component. That is what `react-hooks/purity` asks for, and it is
-  //    satisfied by moving the clock read to the fetch callback rather than by
-  //    suppressing the rule.
-  // 3. It stays WALL CLOCK. `receivedAtMs` is stamped by the browser, so it is
-  //    comparable to other browser-side times. Sourcing this from the poller's
-  //    own `timestamp` would look equally pure while silently comparing the
-  //    modem's clock against ours.
-  //
-  // Before the first snapshot lands there is no arrival time and nothing to
-  // reconcile against, so the chain holds whatever it already had — the same
-  // branch `isStale` takes, for the same reason.
+  // The release clock is the snapshot's arrival time from `useModemStatus`, not a
+  // render-time `Date.now()`. A render stamp advances on re-renders that are not
+  // polls (the `handoff` state), which could carry a carrier across the 6s grace
+  // threshold with no new data. Render stays a pure function of props
+  // (`react-hooks/purity`). It stays browser wall clock: the poller's own `timestamp`
+  // would compare the modem's clock against ours. Before the first snapshot there is
+  // nothing to reconcile, so the chain holds, as it does when stale.
   //
   // State adjusted during render once per arrival (RM551E v0.1.34), so no ref is
   // read during render; a new `receivedAtMs` reconciles the chain exactly once.
@@ -220,16 +196,10 @@ export function CarrierAggregationComponent({
   const summary = summarise(resolved, networkType);
   const shares = computeSegmentShares(resolved.map((c) => c.bandwidth_mhz));
 
-  // A carrier is "entering" only if the card has already drawn a chain without
-  // it. Derived from `chain.previous` — the chain committed for the previous
-  // arrival, never a value this render invented — so a render React discards
-  // cannot mark a segment as new.
-  //
-  // The distinction matters because the two cases mean different things. Four
-  // segments appearing together is the card arriving, and that belongs to the
-  // skeleton crossfade; one segment appearing beside three that were already
-  // there is the radio adding a carrier, which is the event this widget exists
-  // to report. Only the second one grows.
+  // A carrier is "entering" only if the card already drew a chain without it, derived
+  // from `chain.previous` so a discarded render cannot mark a segment new. Four
+  // segments arriving together belong to the skeleton crossfade; one arriving beside
+  // three is the radio adding a carrier, and only that grows.
   const previousKeys = new Set(chain.previous.map((c) => c.key));
   const hasDrawnChain = chain.previous.length > 0;
 
@@ -262,22 +232,16 @@ export function CarrierAggregationComponent({
   );
 
   /**
-   * The crossfade shell. Every branch returns through here so the skeleton can
-   * fade out ON TOP of whatever replaced it.
-   *
-   * Overlay rather than sibling on purpose: stacked as siblings, the container
-   * would size to the taller of the two for the duration of the fade and then
-   * collapse, so the handoff would end with a jolt. As an overlay the real
-   * content owns the card's height from its very first frame and the crossfade
-   * itself contributes no layout shift at all — which is the whole point of
-   * recipe 03.
+   * The crossfade shell. Every branch returns through here so the skeleton fades out
+   * on top of whatever replaced it. An overlay, not a sibling: siblings would size to
+   * the taller of the two and collapse at the end, so the real content owns the
+   * card's height from its first frame.
    */
   const shell = (body: React.ReactNode) => (
     <div className="relative">
       <div className={cn(handoff && "ca-content-in")}>{body}</div>
-      {/* `[&>*]:h-full` so the outgoing skeleton matches whatever height the
-          real content just claimed. Left at its natural height it would
-          overhang the card by however many carriers the radio did not have. */}
+      {/* `[&>*]:h-full`: at its natural height the outgoing skeleton overhangs the card
+          by however many carriers the radio lacks. */}
       {handoff && (
         <div
           aria-hidden
@@ -315,9 +279,8 @@ export function CarrierAggregationComponent({
     );
   }
 
-  // Name every leg that is actually up. EN-DC is not aggregation on its own,
-  // but it is not nothing either, and a chip reading "LTE-CA active" beside a
-  // live NR segment would be describing half the radio.
+  // Name every leg that is up: EN-DC alone is not aggregation, but "LTE-CA active"
+  // beside a live NR segment would describe half the radio.
   const statusKey = summary.nrCa && summary.lteCa
     ? "ca.status.both"
     : summary.nrCa
@@ -335,30 +298,17 @@ export function CarrierAggregationComponent({
 
   return shell(
     <Card className={CA_SHELL}>
-      {/* One tick cascade for the card: the aggregate bandwidth figure in the
-          header, then each carrier tile's RSRP. The tile grid runs
-          `grid-cols-1 -> @md:grid-cols-2 -> @3xl:grid-cols-4`, and no direction
-          handling is needed for that flip because CSS grid places row-major, so
-          document order stays reading order in all three states — a column when
-          stacked, left-to-right-then-wrap when not. `TickGroup` sorts the live
-          nodes, so it inherits that for free.
-
-          Distinct from the meter cascade already on this card: `--meter-index`
-          below staggers the FILL arrival at the 60ms card step on first paint,
-          while this staggers the value DIP on every poll at the 40ms row step.
-          Two different gestures on two different clocks; leave both alone. */}
+      {/* One tick cascade for the card: the aggregate figure, then each tile's RSRP.
+          CSS grid places row-major, so document order stays reading order at every
+          tile-grid breakpoint and `TickGroup` needs no direction handling. Distinct
+          from the meter cascade: `--meter-index` staggers the fill arrival on first
+          paint (60ms steps), this staggers the value dip on every poll (40ms steps). */}
       <TickGroup>
         {/* ── Header ── */}
         <AggregationHeading>
-          {/* Two clocks, per the chip-swap recipe: the Badge's own transition
-              morphs the container fill over `standard` (see badge.tsx), while the
-              glyph and label crossfade over `quick` on the key change below. The
-              state is felt peripherally, in the colour, a beat before it is read.
-
-              Keyed on what the chip SAYS rather than on its variant: two
-              different released counts share the warning fill but are not the
-              same statement, and a chip whose text changed without acknowledging
-              it is the sort of silent swap this recipe exists to prevent. */}
+          {/* Two clocks (chip-swap recipe): the Badge morphs the fill over `standard`
+              while glyph and label crossfade over `quick`. Keyed on what the chip says,
+              not its variant: two released counts share the fill but not the statement. */}
           <Badge
             variant={hasReleased ? "warning" : aggregating ? "success" : "muted"}
             className="px-3 py-1.5"
@@ -369,12 +319,9 @@ export function CarrierAggregationComponent({
               }
               className="gap-1"
             >
-              {/* `size={12}` is explicit here for two reasons, and either alone
-                  would be enough. Badge's base class sizes `[&>svg]`, a DIRECT
-                  child, and the crossfade wrapper puts the glyph one level deeper
-                  than that selector reaches; and MaterialSymbol sets its fontSize
-                  as an inline style, which a class utility cannot override even
-                  when the selector does reach it. */}
+              {/* `size={12}` is explicit: Badge sizes `[&>svg]`, a direct child, and the
+                  crossfade wrapper puts the glyph one level deeper; MaterialSymbol also
+                  sets fontSize inline, which no class overrides. */}
               {hasReleased ? (
                 <MaterialSymbol name="warning" size={12} filled />
               ) : aggregating ? (
@@ -382,9 +329,8 @@ export function CarrierAggregationComponent({
               ) : (
                 <MaterialSymbol name="do_not_disturb_on" size={12} filled />
               )}
-              {/* When something has been released the chip must SAY so. An amber
-                  fill and a warning glyph over the words "NR-CA active" is the
-                  colour carrying meaning the sentence denies. */}
+              {/* A release must show in the words: an amber fill over "NR-CA active" is
+                  colour carrying a meaning the sentence denies. */}
               {hasReleased
                 ? t("ca.status.released", { count: summary.releasedCount })
                 : t(statusKey)}
@@ -392,9 +338,7 @@ export function CarrierAggregationComponent({
           </Badge>
 
           <span className="ml-auto inline-flex items-baseline gap-2">
-            {/* On a drop, what remains is shown against what it was, so the
-                figure reads as a loss rather than as a number that quietly
-                shrank between polls. */}
+            {/* On a drop, show what remains against what it was, so it reads as a loss. */}
             <TickingValue
               value={summary.totalMhz}
               className="text-xl font-semibold"
@@ -407,9 +351,7 @@ export function CarrierAggregationComponent({
                 </span>
               )}
             </TickingValue>
-            {/* A lone carrier has a bandwidth, not an aggregate. Calling 20 MHz
-                "aggregated" would be the card describing something the radio is
-                not doing. */}
+            {/* A lone carrier has a bandwidth, not an aggregate. */}
             <span className="text-xs font-semibold text-on-surface-variant">
               {aggregating ? t("ca.aggregated") : t("ca.bandwidth")}
             </span>
@@ -417,14 +359,15 @@ export function CarrierAggregationComponent({
         </AggregationHeading>
 
         {/* ── Proportional chain ──
-            Width is the one property in the product allowed to animate, because
-            here the width IS the data: a scaleX would distort the labels riding
-            inside each segment. */}
+            Width is the one property allowed to animate: here the width is the data,
+            and a scaleX would distort the labels inside each segment. */}
         {/* Narrow containers drop to a bare proportion bar: at phone width a 10%
-            segment is ~23px, which is less than its own horizontal padding, so
-            the labels would clip to nothing and the chain would read as broken.
-            The proportions still carry at a glance, and the stacked tiles below
-            carry every label the segments give up. */}
+            segment is ~23px, less than its own horizontal padding, so the labels
+            would clip to nothing. The stacked tiles below carry every label.
+            Each segment is a named size container, and a label shows only when the
+            segment's content box can hold it (a band label by its own length, 20 to
+            36px; "400 MHz" 56px), so a small carrier shows less at any share and any
+            bar width. */}
         <div className="flex h-8 gap-1 @md/ca:h-12 @md/ca:gap-1.5" role="list">
           {resolved.map((c, i) => (
             <div
@@ -438,21 +381,24 @@ export function CarrierAggregationComponent({
               title={`${c.band} (${roleLabel(c)}, ${c.bandwidth_mhz} MHz)`}
               style={{ width: `${shares[i]}%` }}
               className={cn(
-                "ca-segment flex min-w-0 flex-col justify-center gap-px overflow-hidden rounded-tile py-1.5 whitespace-nowrap @md/ca:px-3.5",
-                // Grows in from nothing only when the radio ADDED this carrier.
-                // The inline width above stays the truth throughout, so a segment
-                // whose animation never runs is still exactly the right size.
+                "ca-segment @container/seg flex min-w-0 flex-col justify-center gap-px overflow-hidden rounded-tile py-1.5 whitespace-nowrap @md/ca:px-3.5",
+                // Grows in only when the radio added this carrier; the inline width stays the truth.
                 hasDrawnChain && !previousKeys.has(c.key) && "ca-segment-enter",
                 segmentTone(c),
               )}
             >
-              <span className="hidden text-sm tabular-nums leading-[1.1] font-semibold @md/ca:block">
+              <span
+                className={cn(
+                  "hidden text-sm tabular-nums leading-[1.1] font-semibold",
+                  bandShowClass(c.band),
+                )}
+              >
                 {c.band}
               </span>
               {/* No alpha on the ink: a released segment's pair measures 6.2:1
                   and 85% opacity drops it under AA. It recedes by being smaller,
                   not by being faded. */}
-              <span className="hidden text-xs font-medium tabular-nums @md/ca:block">
+              <span className="hidden text-xs font-medium tabular-nums @md/ca:@min-[3.5rem]/seg:block">
                 {c.bandwidth_mhz > 0 ? `${c.bandwidth_mhz} MHz` : t("ca.bw_unknown")}
               </span>
             </div>
@@ -465,17 +411,15 @@ export function CarrierAggregationComponent({
         <div className="grid grid-cols-1 gap-3 @md/ca:grid-cols-2 @3xl/ca:grid-cols-4">
           {resolved.map((c, i) => {
             const pct = rsrpToPercent(c.rsrp);
-            // `now` is non-null wherever this runs: `resolved` can only be
-            // non-empty if a reconcile produced it, and a reconcile requires an
-            // arrival time. The fallback keeps the type honest; it does not
-            // describe a reachable state.
+            // `now` is non-null here: a non-empty `resolved` needs a reconcile, which needs an
+            // arrival time. The fallback only keeps the type honest.
             const minutes = Math.floor(releasedForMs(c, now ?? 0) / 60000);
 
             return (
               <div
                 key={c.key}
                 className={cn(
-                  "flex flex-col gap-[7px] rounded-tile px-3.5 py-[11px] transition-colors duration-(--duration-standard) ease-standard",
+                  "flex flex-col gap-2 rounded-tile px-3.5 py-3 transition-colors duration-(--duration-standard) ease-standard",
                   tileTone(c),
                 )}
               >
@@ -483,9 +427,7 @@ export function CarrierAggregationComponent({
                   <span className="text-base font-semibold tabular-nums">
                     {c.band}
                   </span>
-                  {/* The role is text, never colour alone — it is the affordance
-                      that survives glare, greyscale, and the tile row scrolling
-                      out of view below the chain. */}
+                  {/* The role is text, never colour alone: it survives glare and greyscale. */}
                   <span
                     className={cn(
                       "shrink-0 rounded-pill px-2.5 py-1 text-xs font-semibold",
@@ -512,14 +454,10 @@ export function CarrierAggregationComponent({
                 ) : (
                   <div className="flex items-center gap-2.5">
                     <div className="h-[7px] flex-1 overflow-hidden rounded-pill bg-surface">
-                      {/* scaleX, not width: every meter on the page would
-                          otherwise relayout on each poll.
-
-                          `--meter-index` staggers the arrival across the tile
-                          grid (60ms apart, `.ca-meter` in globals.css). The
-                          inline transform stays the single source of truth for
-                          the resting scale — the index only shifts when the fill
-                          starts, never where it ends. */}
+                      {/* scaleX, not width: width would relayout every meter on each poll.
+                          `--meter-index` staggers arrival across the grid (60ms,
+                          `.ca-meter` in globals.css); the inline transform stays the
+                          resting scale. */}
                       <div
                         className={cn(
                           "ca-meter h-full origin-left rounded-pill",
@@ -533,11 +471,8 @@ export function CarrierAggregationComponent({
                         }
                       />
                     </div>
-                    {/* The card's most genuinely live figure: RSRP moves on
-                        almost every poll. The dip is what separates "the radio
-                        re-reported this" from "this number has been frozen since
-                        you opened the tab" — a distinction a monitoring tool
-                        cannot afford to leave to the user's memory. */}
+                    {/* The card's most live figure. The dip separates "re-reported this poll"
+                        from "frozen since you opened the tab". */}
                     <TickingValue
                       value={c.rsrp}
                       className="text-xs font-semibold"

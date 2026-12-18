@@ -158,7 +158,7 @@ QManager uses cookie-based session auth, implemented in `cgi_auth.sh` and enforc
 
 ### Flow
 
-1. **First-time setup**: with no password file present, `require_auth` returns `401 setup_required`; the UI routes the user to create a password. Setup state is "does `/etc/qmanager/auth.json` exist and is non-empty".
+1. **First-time setup**: with no password file present, `require_auth` returns `401 setup_required`; the UI routes the user to create a password, which needs the one-time setup code from `qmanager_setup_code` (the installer's `/setup/#code=…` link carries it). Setup state is "`/etc/qmanager/auth.json` does not exist"; an empty file counts as set up.
 2. **Login**: `POST /auth/login.sh` verifies the password (salted SHA-256, timing-safe compare) → creates a session file under `/tmp/qmanager_sessions/<token>` → sets both cookies (1-hour `Max-Age`).
 3. **Authenticated requests**: the browser auto-sends `qm_session`; `cgi_base.sh` calls `require_auth`, which validates the token against its session file and checks it hasn't expired.
 4. **401 handling**: `authFetch()` catches `401` → clears `qm_logged_in` → redirects to `/login`.

@@ -1,15 +1,18 @@
 #!/bin/sh
-# cgi_auth.sh — Cookie-based authentication library for QManager CGI scripts.
-# Sourced by cgi_base.sh. Provides require_auth() and password helpers.
+# cgi_auth.sh: cookie-based authentication library for QManager CGI scripts.
+# Sourced by cgi_base.sh. Covers sessions, password hashing, the first-login setup code,
+# the sign-in lockout ladder and the root (SSH) password sync.
 #
 # Storage:
-#   /etc/qmanager/auth.json              — password hash + salt (persistent)
-#   /tmp/qmanager_sessions/<token>        — one file per session (RAM, cleared on reboot)
-#   /tmp/qmanager_auth_attempts.json      — rate limiting state (RAM)
-#   /tmp/qmanager_auth_attempts.lock      — flock target serializing RMW on the above
+#   /etc/qmanager/auth.json             : password hash + salt (persistent)
+#   /etc/qmanager/setup_code            : one-time first-login code (only while auth.json is missing)
+#   /tmp/qmanager_sessions/<token>       : one file per session (RAM, cleared on reboot)
+#   /tmp/qmanager_auth_attempts.json     : rate limiting state (RAM)
+#   /tmp/qmanager_auth_attempts.lock     : flock target serializing RMW on the above
+#   /tmp/qmanager_setup.lock             : flock target serializing the first-login claim
 #
-# Attempts file shape (all fields defaulted on read for upgrade compatibility
-# with the pre-ladder flat-lockout shape, which had no "level"/"last_failure"):
+# Attempts file shape (every field is defaulted on read, so older files without
+# "level" or "last_failure" still load):
 #   {"count":N,"first_attempt":EPOCH,"locked_until":EPOCH,
 #    "level":0-4,"last_failure":EPOCH}
 
@@ -17,6 +20,8 @@
 _CGI_AUTH_LOADED=1
 
 AUTH_CONFIG="/etc/qmanager/auth.json"
+SETUP_CODE_FILE="/etc/qmanager/setup_code"
+SETUP_LOCK="/tmp/qmanager_setup.lock"
 SESSIONS_DIR="/tmp/qmanager_sessions"
 ATTEMPTS_FILE="/tmp/qmanager_auth_attempts.json"
 ATTEMPTS_LOCK="/tmp/qmanager_auth_attempts.lock"
@@ -33,9 +38,6 @@ LOCKOUT_WINDOW=300       # 5-minute window for counting pre-ladder attempts
 LOCKOUT_STEPS="30 120 300 900"  # progressive lockout ladder, seconds; last = cap
 LEVEL_DECAY=3600         # quiet seconds after which the ladder level resets to 0
 
-# ---------------------------------------------------------------------------
-# Setup check
-# ---------------------------------------------------------------------------
 # Only a MISSING auth.json means setup. An empty one is a failed write, not a
 # reset: treat it as locked so setup can't be re-run unauthenticated.
 # Recovery is qmanager_reset_password (deletes the file) over SSH.
@@ -44,17 +46,71 @@ is_setup_required() {
     return 1
 }
 
-# qm_password_is_strong <password> — 0 if it holds an uppercase, a lowercase and a digit.
+# Setup also sets root's SSH password, so it is allowed only for someone who can
+# read SETUP_CODE_FILE on the unit (written by qmanager_setup_code). No file means
+# no setup: this never falls back to open. Doc: docs/reference/auth-rate-limiting.md
+
+# A code is exactly 12 characters of Crockford base32 (no I, L, O, U), as qmanager_setup_code
+# writes it. Anything else on disk counts as no code, so a corrupt file never opens setup.
+qm_setup_code_valid() {
+    [ "${#1}" -eq 12 ] || return 1
+    case "$1" in *[!0-9ABCDEFGHJKMNPQRSTVWXYZ]*) return 1 ;; esac
+    return 0
+}
+
+# qm_setup_code_check <input>: 0 = match, 1 = wrong or empty, 2 = no code on the unit.
+# Input is upper-cased and stripped of dashes and spaces first, so "abcd-efgh-jkmn" works.
+qm_setup_code_check() {
+    [ -f "$SETUP_CODE_FILE" ] && [ ! -L "$SETUP_CODE_FILE" ] || return 2
+    _sc_stored=$(head -n 1 "$SETUP_CODE_FILE" 2>/dev/null | tr -d ' \t\r\n')
+    qm_setup_code_valid "$_sc_stored" || return 2
+    _sc_input=$(printf '%s' "$1" | tr -d ' \t\r\n-' | tr 'a-z' 'A-Z')
+    [ -n "$_sc_input" ] || return 1
+    qm_setup_code_valid "$_sc_input" || return 1
+    qm_timing_safe_compare "$_sc_input" "$_sc_stored" && return 0
+    return 1
+}
+
+# Delete the code once the password is saved, so it cannot be replayed.
+qm_setup_code_consume() {
+    rm -f "$SETUP_CODE_FILE"
+}
+
+# qm_setup_claim <code> <password>: the whole first-login claim under SETUP_LOCK, so two
+# requests cannot both claim the unit. It rechecks that auth.json is still missing, the
+# lockout state and the code, then saves the hash and deletes the code. The lock wait is
+# bounded and fails closed. This also makes the lockout check and the failure count atomic
+# on this path, the only one that can write the lockout state while the unit is unclaimed.
+# Returns 10 claimed, 11 already claimed, 12 no valid code, 13 wrong or empty code,
+# 15 save failed, 16 lock not obtained, 17 locked out; any other value is a lock failure.
+qm_setup_claim() {
+    [ -e "$SETUP_LOCK" ] || ( umask 022; set -C; : > "$SETUP_LOCK" ) 2>/dev/null
+    # A FIFO or link planted at this /tmp path would hang or redirect the open.
+    [ -f "$SETUP_LOCK" ] && [ ! -L "$SETUP_LOCK" ] || return 16
+    (
+        qm_attempts_flock_wait 8 5 || exit 16
+        is_setup_required || exit 11
+        qm_check_rate_limit || exit 17
+        qm_setup_code_check "$1"
+        case $? in
+            0) ;;
+            2) exit 12 ;;
+            *) qm_record_failed_attempt; exit 13 ;;
+        esac
+        qm_save_password "$2" || exit 15
+        qm_setup_code_consume
+        qm_clear_attempts
+        exit 10
+    ) 8<"$SETUP_LOCK"
+}
+
+# qm_password_is_strong <password>: 0 if it holds an uppercase, a lowercase and a digit.
 qm_password_is_strong() {
     case "$1" in *[A-Z]*) ;; *) return 1 ;; esac
     case "$1" in *[a-z]*) ;; *) return 1 ;; esac
     case "$1" in *[0-9]*) ;; *) return 1 ;; esac
     return 0
 }
-
-# ---------------------------------------------------------------------------
-# Password hashing
-# ---------------------------------------------------------------------------
 
 qm_generate_salt() {
     head -c 16 /dev/urandom | openssl dgst -sha256 -hex 2>/dev/null | awk '{print substr($NF,1,32)}'
@@ -96,7 +152,7 @@ qm_verify_password() {
 }
 
 # Atomic: write a 0600 temp file, check it, then mv. Returns 1 and leaves the old
-# auth.json untouched if openssl/jq fail (a truncated file used to reopen setup).
+# auth.json untouched if openssl/jq fail, since a truncated file would reopen setup.
 qm_save_password() {
     _new_salt=$(qm_generate_salt)
     _new_hash=$(qm_hash_password "$1" "$_new_salt")
@@ -114,19 +170,15 @@ qm_save_password() {
     return 1
 }
 
-# ---------------------------------------------------------------------------
-# Cookie helpers
-# ---------------------------------------------------------------------------
-
 # Literal TAB, for the cookie separator test below.
 _QC_TAB='	'
 
-# qm_cookie_var NAME VARNAME — set VARNAME to the named cookie's value, with no
+# qm_cookie_var NAME VARNAME: set VARNAME to the named cookie's value, with no
 # subshell. Returns 0 if the cookie is present (value may be empty), 1 if not
 # (VARNAME is then empty). HTTP_COOKIE format: "name1=val1; name2=val2".
-# Same rules as the old awk (RS=";[ TAB]*" FS="="): split on ';' plus any run of
-# spaces/tabs, exact name match on the text before the first '=', value = text
-# up to the next '=', first match wins. Parameter expansion only: no glob, no IFS.
+# Rules: split on ';' plus any run of spaces/tabs, exact name match on the text before the
+# first '=', value = text up to the next '=', first match wins. Parameter expansion only:
+# no glob, no IFS.
 qm_cookie_var() {
     _qc_rest="${HTTP_COOKIE-}"
     _qc_val=""
@@ -183,10 +235,6 @@ qm_clear_session_cookies() {
     echo "Set-Cookie: ${COOKIE_SESSION}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0"
     echo "Set-Cookie: ${COOKIE_INDICATOR}=; SameSite=Strict; Path=/; Max-Age=0"
 }
-
-# ---------------------------------------------------------------------------
-# Session management (directory-based, one file per session)
-# ---------------------------------------------------------------------------
 
 qm_generate_token() {
     head -c 32 /dev/urandom | openssl dgst -sha256 -hex 2>/dev/null | awk '{print $NF}'
@@ -258,10 +306,6 @@ qm_cleanup_sessions() {
     done
 }
 
-# ---------------------------------------------------------------------------
-# Rate limiting
-# ---------------------------------------------------------------------------
-#
 # Progressive lockout ladder:
 #   attempts 1..5 (level 0)  -> allowed, RATE_LIMIT_ATTEMPTS_REMAINING counts down
 #   attempt 6                -> locked  30s (level 1, first LOCKOUT_STEPS entry)
@@ -271,26 +315,18 @@ qm_cleanup_sessions() {
 #   successful login          -> qm_clear_attempts deletes the file, level -> 0
 #   LEVEL_DECAY (1h) quiet    -> level decays back to 0 on next read
 #
-# The "escalate on next failure" behavior (no need to fail 5 more times once
-# the ladder is engaged) is why the level>=1 branches below re-lock on a
-# SINGLE failed attempt rather than waiting for count to reach MAX_ATTEMPTS
-# again — count only gates the very first level-0 -> level-1 transition.
+# Once the ladder is engaged, a SINGLE failure re-locks; count only gates the first
+# level-0 -> level-1 transition.
 #
-# qm_get_rate_limit_status() is the READ-ONLY half — safe to call from an
-# unauthenticated status probe (auth/check.sh) since it never mutates
-# ATTEMPTS_FILE. qm_check_rate_limit() is the LOGIN-PATH half: same read, plus
-# the level-0 -> level-1 engage-lockout mutation, guarded by ATTEMPTS_LOCK.
-# qm_record_failed_attempt() performs the level>=1 escalate-on-failure
-# mutation, also under ATTEMPTS_LOCK.
+# qm_get_rate_limit_status only reads, so an unauthenticated probe (auth/check.sh) cannot
+# extend a lockout. The login path mutates ATTEMPTS_FILE through qm_check_rate_limit and
+# qm_record_failed_attempt, under ATTEMPTS_LOCK.
 #
-# Concurrency: BusyBox flock has no -w/--timeout, so qm_attempts_flock_wait
-# polls a bounded `flock -x -n` loop (mirrors sim_registry.sh's
-# sim_registry_flock_wait). If the lock is still held after the poll window,
-# the write proceeds UNLOCKED rather than hanging or failing the request —
-# losing one counted attempt to a race is preferable to a login endpoint that
-# blocks or 500s.
+# BusyBox flock has no -w/--timeout, so qm_attempts_flock_wait polls a bounded
+# `flock -x -n` loop. If the lock is still held after the poll window the write proceeds
+# UNLOCKED: losing one counted attempt to a race is better than a login that hangs or 500s.
 
-# _qm_lockout_seconds <level> — seconds for ladder level N (1-based), clamped
+# _qm_lockout_seconds <level>: seconds for ladder level N (1-based), clamped
 # to the last LOCKOUT_STEPS entry for any level beyond the ladder's length.
 _qm_lockout_seconds() {
     _qm_ls_lvl="$1"
@@ -305,7 +341,7 @@ _qm_lockout_seconds() {
     printf '%s' "$_qm_ls_val"
 }
 
-# _qm_lockout_step_count — number of rungs in LOCKOUT_STEPS, so the stored
+# _qm_lockout_step_count: number of rungs in LOCKOUT_STEPS, so the stored
 # "level" field never grows unbounded across repeated re-lockouts.
 _qm_lockout_step_count() {
     _qm_lsc_n=0
@@ -315,7 +351,7 @@ _qm_lockout_step_count() {
     printf '%s' "$_qm_lsc_n"
 }
 
-# _qm_rate_limit_read_state — read ATTEMPTS_FILE (defaulting every field for
+# _qm_rate_limit_read_state: read ATTEMPTS_FILE (defaulting every field for
 # upgrade compatibility with the pre-ladder shape), apply level decay, and
 # expose the result via globals: _RL_COUNT _RL_FIRST _RL_LOCKED_UNTIL
 # _RL_LEVEL _RL_LAST_FAILURE. Never mutates the file.
@@ -349,7 +385,7 @@ _qm_rate_limit_read_state() {
     fi
 }
 
-# _qm_rate_limit_remaining — MAX_ATTEMPTS minus the current count, clamped
+# _qm_rate_limit_remaining: MAX_ATTEMPTS minus the current count, clamped
 # to [0, MAX_ATTEMPTS]. Assumes _qm_rate_limit_read_state has just run.
 _qm_rate_limit_remaining() {
     _rl_remaining=$(( MAX_ATTEMPTS - _RL_COUNT ))
@@ -359,7 +395,7 @@ _qm_rate_limit_remaining() {
 }
 
 # qm_attempts_flock_wait <fd> <timeout_seconds>
-# BusyBox flock has no -w/--timeout — poll `flock -x -n` in a loop instead.
+# BusyBox flock has no -w/--timeout: poll `flock -x -n` in a loop instead.
 # Always returns after at most <timeout_seconds>; caller proceeds regardless
 # of success (best-effort locking, never a hang or a blocked request).
 qm_attempts_flock_wait() {
@@ -379,7 +415,7 @@ _qm_ensure_attempts_lock() {
     chmod 666 "$ATTEMPTS_LOCK" 2>/dev/null
 }
 
-# _qm_engage_lockout <level> — write a fresh lockout at the given ladder
+# _qm_engage_lockout <level>: write a fresh lockout at the given ladder
 # level: locked_until = now + step(level), last_failure = now, level = level
 # (clamped), count/first_attempt carried over unchanged. Must be called with
 # ATTEMPTS_LOCK held (or best-effort unlocked after a timed-out acquire).
@@ -400,9 +436,9 @@ _qm_engage_lockout() {
         && mv "${ATTEMPTS_FILE}.tmp" "$ATTEMPTS_FILE"
 }
 
-# qm_get_rate_limit_status — READ-ONLY. Sets RATE_LIMIT_RETRY_AFTER and
+# qm_get_rate_limit_status: READ-ONLY. Sets RATE_LIMIT_RETRY_AFTER and
 # RATE_LIMIT_ATTEMPTS_REMAINING. Returns 0 (not locked) or 1 (locked). Never
-# writes ATTEMPTS_FILE — safe to call from an unauthenticated probe on every
+# writes ATTEMPTS_FILE: safe to call from an unauthenticated probe on every
 # page load (auth/check.sh) without ever extending anyone's lockout.
 qm_get_rate_limit_status() {
     RATE_LIMIT_RETRY_AFTER=0
@@ -423,7 +459,7 @@ qm_get_rate_limit_status() {
     return 0
 }
 
-# qm_check_rate_limit — LOGIN-PATH gate, called before qm_verify_password.
+# qm_check_rate_limit: LOGIN-PATH gate, called before qm_verify_password.
 # Same read as qm_get_rate_limit_status, plus two mutations under
 # ATTEMPTS_LOCK: resetting a fully-expired pre-ladder counting window, and
 # engaging the level 0 -> 1 lockout the first time count reaches
@@ -466,10 +502,10 @@ qm_check_rate_limit() {
     return 0
 }
 
-# qm_record_failed_attempt — call after a failed qm_verify_password. Under
+# qm_record_failed_attempt: call after a failed qm_verify_password. Under
 # ATTEMPTS_LOCK: bumps count (resetting the pre-ladder window if it expired),
 # and if the ladder is already engaged (level >= 1), immediately escalates to
-# the next level and re-locks — the "next failure -> longer lockout" rule.
+# the next level and re-locks: the "next failure -> longer lockout" rule.
 qm_record_failed_attempt() {
     _qm_ensure_attempts_lock
     (
@@ -478,7 +514,7 @@ qm_record_failed_attempt() {
     ) 9<"$ATTEMPTS_LOCK"
 }
 
-# Internal — assumes fd 9 is flock'd (or lock acquisition timed out and this
+# Internal: assumes fd 9 is flock'd (or lock acquisition timed out and this
 # proceeds best-effort unlocked; see qm_attempts_flock_wait).
 _qm_record_failed_attempt_locked() {
     _qm_rfa_now=$(date +%s)
@@ -529,10 +565,6 @@ qm_clear_attempts() {
     rm -f "$ATTEMPTS_FILE"
 }
 
-# ---------------------------------------------------------------------------
-# SSH (root) password management
-# ---------------------------------------------------------------------------
-
 # Set the system root password for SSH access.
 # Pipes password to the privileged helper via sudo (password never in args).
 # Returns 0 on success, 1 on failure.
@@ -540,7 +572,7 @@ qm_set_ssh_password() {
     _ssh_pw="$1"
     [ -z "$_ssh_pw" ] && return 1
 
-    # Source platform.sh for $_SUDO if not already loaded
+    # platform.sh provides $_SUDO.
     if [ -z "$_PLATFORM_LOADED" ]; then
         . /usr/lib/qmanager/platform.sh
     fi
@@ -582,25 +614,14 @@ qm_verify_ssh_password() {
     return 1
 }
 
-# ---------------------------------------------------------------------------
-# Auth enforcement — called by cgi_base.sh on every request
-# ---------------------------------------------------------------------------
-
-# Main auth gate — rejects unauthenticated requests
+# Main auth gate, called by cgi_base.sh on every request. Rejects unauthenticated requests.
 #
-# Both envelopes go through cgi_base.sh's cgi_error, which keeps jq as the
-# primary path and falls back to a hand-built envelope when jq produces
-# nothing. These used to be inline `jq -n` calls, and that made this the
-# MUTE half of the F2 fix: require_auth is the first thing a browser hits,
-# so on a device whose Entware bootstrap failed (no /opt/bin/jq) every
-# request answered 401 with a completely empty body — the UI died before
-# cgi_error's fallback could ever be reached (tracker F17).
+# The 401 bodies go through cgi_error, which falls back to a hand-built envelope when jq is
+# missing (Entware bootstrap failed). Inline `jq -n` here would send an empty 401 body.
 #
-# cgi_error and cgi_headers both come from cgi_base.sh, which calls this
-# function at LOAD TIME. Both are defined above that call on purpose; see
-# the ordering note on cgi_error.
+# cgi_error and cgi_headers come from cgi_base.sh, which calls this function at LOAD TIME,
+# so both are defined above that call on purpose. See the ordering note on cgi_error.
 require_auth() {
-    # Setup mode
     if is_setup_required; then
         echo "Status: 401 Unauthorized"
         cgi_headers
@@ -608,10 +629,9 @@ require_auth() {
         exit 0
     fi
 
-    # CORS preflight passes without auth
+    # CORS preflight passes without auth.
     [ "$REQUEST_METHOD" = "OPTIONS" ] && return 0
 
-    # Read session token from cookie
     qm_cookie_var "$COOKIE_SESSION" _token
     if [ -z "$_token" ] || ! qm_validate_session "$_token"; then
         echo "Status: 401 Unauthorized"
@@ -621,5 +641,5 @@ require_auth() {
     fi
 }
 
-# Load-complete marker — must stay the LAST line; cgi_base.sh fails closed without it.
+# Load-complete marker: must stay the LAST line; cgi_base.sh fails closed without it.
 _CGI_AUTH_COMPLETE=1

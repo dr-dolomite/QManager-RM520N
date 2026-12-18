@@ -1,7 +1,7 @@
 # Poller CPU Profile
 
 > **Applies to:** RM520N-GL (SDX6X) · RG501Q-EU (SDX55) — **both measured live**
-> Serials: `61368cd2` (RM520N-GL) · `b7e3d6f1` (RG501Q-EU)
+> Serials: `<rm520n-unit>` (RM520N-GL) · `<rg501q-unit>` (RG501Q-EU)
 > **Baseline profiled** 2026-09-01 · **de-fork pass measured** 2026-09-02
 
 `qmanager_poller` is the single largest CPU consumer on both devices — **85% of all busy CPU** on the RM520N-GL before the de-fork pass. This document records what it actually spends that CPU on, measured rather than estimated, so that any optimisation effort (further de-forking, helper binaries, or a full rewrite) is aimed at the right functions.
@@ -395,7 +395,7 @@ A Go equivalent was built and run **on both devices** doing genuinely comparable
 
 ## Hot-path re-author (T1.1, 2026-10-26)
 
-RM520N-GL `61368cd2`, 300 s windows against the live AT transport (no replay stub), so these figures include the `qcmd` cost the 2026-09 runs stubbed out. Plan and raw numbers: `.orchestra/runs/2026-10-26-atd-port-T1.1.md`.
+RM520N-GL `<rm520n-unit>`, 300 s windows against the live AT transport (no replay stub), so these figures include the `qcmd` cost the 2026-09 runs stubbed out. Plan and raw numbers: run record `2026-10-26-atd-port-T1.1` (archived at tag `archive/agent-workflow-2026-12`).
 
 | step | poller CPU/cycle | % of core | period |
 |---|---:|---:|---:|
@@ -410,7 +410,7 @@ Profile of the final build (55 cycles, 371 ms instrumented): `AT+QCAINFO` 70 ms,
 
 ## Activity tiers (T6.1, 2026-10-27)
 
-RM520N-GL `61368cd2`, 300 s windows from `/proc/<pid>/stat` (method as above), cycles counted from `status.json` `.mono` changes. Tiers are described in [`adaptive-polling.md`](./adaptive-polling.md).
+RM520N-GL `<rm520n-unit>`, 300 s windows from `/proc/<pid>/stat` (method as above), cycles counted from `status.json` `.mono` changes. Tiers are described in [`adaptive-polling.md`](./adaptive-polling.md).
 
 | window | poller ms/cycle | % of core | system busy | period |
 |---|---:|---:|---:|---:|
@@ -423,7 +423,7 @@ What remains in `deep` is the local work that runs every cycle in every tier (pr
 
 ## Dashboard CGI cost (T6.2, 2026-10-27/28)
 
-RM520N-GL `61368cd2`. Plan, census and raw numbers: `.orchestra/runs/2026-10-26-atd-port-T6.2.md`.
+RM520N-GL `<rm520n-unit>`. Plan, census and raw numbers: run record `2026-10-26-atd-port-T6.2` (archived at tag `archive/agent-workflow-2026-12`).
 
 With `/dashboard` open, the CGIs the page polls cost about as much again as the poller's own `active`-tier work. The poller is not the only fork-heavy shell on the device: every CGI is a fresh `#!/bin/sh` (BusyBox ash) process that sources `cgi_base.sh` and runs `require_auth` before it does anything, so the same fork+exec cost described above is paid **per HTTP request**.
 
@@ -491,7 +491,7 @@ At the dashboard's census cadence the CGIs alone cost **13.8 points of the core*
 
 ### After-build device numbers
 
-Measured on RM520N-GL 61368cd2, 2026-10-28 10:43–11:08 PST, on T3.1's install tree (v0.1.18-draft). Backend only (4 libs + 2 CGIs) was deployed for the run and then restored. The frontend was not deployed: the "new" window replays the built dashboard's request pattern (`fetch_data.sh` every 5 s, the four 10 s pollers, `fetch_ping_history.sh?last=400` every 30 s). Every window ran at 0.98–0.99 of its nominal cadence, with `curl` in the background so ticks stayed 1 s apart.
+Measured on RM520N-GL `<rm520n-unit>`, 2026-10-28 10:43–11:08 PST, on T3.1's install tree (v0.1.18-draft). Backend only (4 libs + 2 CGIs) was deployed for the run and then restored. The frontend was not deployed: the "new" window replays the built dashboard's request pattern (`fetch_data.sh` every 5 s, the four 10 s pollers, `fetch_ping_history.sh?last=400` every 30 s). Every window ran at 0.98–0.99 of its nominal cadence, with `curl` in the background so ticks stayed 1 s apart.
 
 | window (300 s) | system busy | CGI (lighttpd cutime) | lighttpd own |
 |---|---:|---:|---:|
@@ -520,7 +520,7 @@ Not measured on the device:
 
 ### Follow-ups (2026-10-31)
 
-Measured on RM520N-GL 61368cd2 through lighttpd (per call, minted session) and old vs new as direct www-data runs of `/tmp` copies. Results file: `.orchestra/runs/2026-10-31-cgi-cost.md`.
+Measured on RM520N-GL `<rm520n-unit>` through lighttpd (per call, minted session) and old vs new as direct www-data runs of `/tmp` copies. Results file: run record `2026-10-31-cgi-cost` (archived at tag `archive/agent-workflow-2026-12`).
 
 | item | before | after |
 |---|---:|---:|

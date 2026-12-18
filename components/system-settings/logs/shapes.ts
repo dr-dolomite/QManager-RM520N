@@ -1,20 +1,7 @@
-// =============================================================================
-// System Logs — the /system-settings/logs family's geometry and tone contract
-// =============================================================================
-// Two sources, and the split is deliberate.
-//
-// The page shell, band and card grammar are IMPORTED from
-// `components/system-settings/shapes.ts`: that is the same family one level up,
-// and re-declaring its twenty names would be the duplication the restate rule
-// exists to prevent.
-//
-// The transcript grammar — rail, row, day divider, notice, condition — is
-// RESTATED from `components/monitoring/network-events/shapes.ts` rather than
-// imported. A sibling family's module is not a shared library; what is shared
-// is the SYSTEM's numbers. Those numbers, verbatim:
-//
-//   52px pinned row   32px row disc   36px filter chip   6px row gap
-// =============================================================================
+// System Logs geometry and tone contract. The page shell, band and card grammar are
+// imported from `../shapes.ts`; the transcript grammar (rail, row, day divider, notice,
+// condition) is restated from `components/monitoring/network-events/shapes.ts`, because a
+// sibling family's module is not a shared library. What is shared is the system's numbers.
 
 import type { BadgeVariant } from "@/components/ui/badge";
 import type { LogLevel } from "@/types/system-logs";
@@ -131,7 +118,7 @@ export const FIELD_SELECT = `${FIELD} pointer-coarse:h-11!`;
 export const FIELD_SELECT_NARROW = `${FIELD} pointer-coarse:h-11! @2xl/card:min-w-[7rem]`;
 
 /** The archived switch and its label, paired. */
-export const SWITCH_ROW = "flex h-[2.625rem] items-center gap-2.5 px-1";
+export const SWITCH_ROW = "flex h-10 pointer-coarse:h-11 items-center gap-2.5 px-1";
 export const SWITCH_LABEL =
   "text-on-surface-variant text-[0.8125rem] font-medium whitespace-nowrap";
 

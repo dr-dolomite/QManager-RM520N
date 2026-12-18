@@ -1,9 +1,5 @@
-// =============================================================================
-// Languages — the /system-settings/languages family's geometry and tone contract
-// =============================================================================
-// Shared names are imported and re-exported from `../shapes.ts` one level up;
-// only what this surface invents is here, and never anything from a sibling.
-// =============================================================================
+// Languages geometry and tone contract. Shared names are imported and re-exported from
+// `../shapes.ts`; only what this surface invents is here, and never anything from a sibling.
 
 import type { LucideIcon } from "lucide-react";
 import {
@@ -98,36 +94,23 @@ export const CHIP_GLYPH = "size-3";
 export const MONO_TAG = "font-mono tabular-nums";
 
 /**
- * The band's own track floor, one step above the family's 15rem.
- *
- * Measured at the family floor: the text column resolves to 149px, and this
- * band's longest everyday strings are Italian's `caption_unreachable` (174px at
- * 12px) and Indonesian's `value_unreachable` (164px at 22px/700) — both clip,
- * in the state every shipped device is in. 18rem gives 182px and clears both.
- * The sibling band's strings are shorter, which is why this is local.
+ * The band's track floor, above the family's 15rem. At 15rem the text column is 149px
+ * and Italian `caption_unreachable` (174px) and Indonesian `value_unreachable` (164px)
+ * clip; 18rem gives 182px. The sibling band's strings are shorter, so this stays local.
  */
 export const BAND_GRID =
   "grid gap-3.5 grid-cols-[repeat(auto-fit,minmax(18rem,1fr))]";
 
 /**
- * The focus gap for a control hosted by `ROW_GROUP`.
- *
- * `FOCUS_RING` offsets against `--background`, which is the page. Every
- * interactive control on this surface except the header's Refresh sits on
- * `surface-container`, where the page ground cuts a visible dark halo into the
- * lighter group. Read the host, then pick the token (DESIGN.md).
+ * The focus gap for a control hosted by `ROW_GROUP`. These sit on `surface-container`,
+ * where the page-ground `FOCUS_RING` cuts a dark halo; only the header's Refresh does not.
  */
 export const FOCUS_RING_ON_GROUP = `${FOCUS_RING} focus-visible:ring-offset-surface-container`;
 
 /**
- * The Remove button's coarse-pointer overlay — the family's idiom at an inset
- * this row can actually hold.
- *
- * `COARSE_TARGET`'s `-inset-y-3.5` on a 32px button makes a 60px hit box, and
- * the row is pinned at 52px with a 2px gap: measured, two adjacent Remove
- * targets overlapped, and a tap 8px above a row's bottom edge opened the NEXT
- * row's delete dialog. 10px keeps the box at exactly the row's 52px — still
- * over the 44px floor, and it cannot reach a neighbour.
+ * The Remove button's coarse-pointer overlay at a 10px inset. `COARSE_TARGET`'s 14px
+ * made two adjacent targets overlap on the 52px row (a tap 8px above a row's bottom edge
+ * opened the NEXT row's delete dialog); 10px keeps the box at 52px, still over 44px.
  */
 export const ROW_REMOVE_TARGET =
   "relative before:absolute before:-inset-x-3 before:-inset-y-2.5 before:content-['']";
@@ -303,10 +286,8 @@ const LINE = {
 } as const;
 
 /**
- * Every placeholder reads its geometry from the loaded view's own constant, so
- * a height cannot drift out from under its skeleton. The band's skeleton wears
- * the real `TILE.ROOT` and a language row's wears the real `LANG_ROW.ROOT`,
- * which is why there is no box mirror here.
+ * Placeholders read their geometry from the loaded view's own constants, so a height
+ * cannot drift from its skeleton; the band and language row wear the real boxes.
  */
 export const SKELETON = {
   /** The status band's three tiles, reused verbatim from the family. */
@@ -326,8 +307,8 @@ export const SKELETON = {
     NATIVE: `${LINE.LABEL} w-32`,
     ENGLISH: `${LINE.DETAIL} w-24`,
     CHIP: "h-[1.375rem] w-20 rounded-pill",
-    ACTION: "h-[2.625rem] w-28 rounded-pill",
+    ACTION: "h-10 pointer-coarse:h-11 w-28 rounded-pill",
   },
-  /** The header's Refresh pill. Absent, the head jumps by 42px plus its gap. */
-  ACTION: "h-[2.625rem] w-32 rounded-pill",
+  /** The header's Refresh pill. Absent, the head jumps by a control height plus its gap. */
+  ACTION: "h-10 pointer-coarse:h-11 w-32 rounded-pill",
 } as const;

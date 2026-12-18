@@ -130,13 +130,22 @@ In `install_speedtest_cli()`:
 ```sh
 install -d -o root -g root -m 0755 "$speedtest_dir"   # ← must be first
 
-if command -v speedtest >/dev/null 2>&1 && [ -x "$speedtest_dir/speedtest" ]; then
-    info "speedtest CLI is already installed"
-    return 0
+if [ -e "$speedtest_dir/speedtest" ]; then
+    if sha256_ok "$speedtest_dir/speedtest" "$speedtest_bin_sha256"; then
+        chown root:root …; chmod 0755 …
+        ln -sf "$speedtest_dir/speedtest" /bin/speedtest
+        info "speedtest CLI is already installed"
+        return 0
+    fi
+    warn "…downloading it again"; rm -f "$speedtest_dir/speedtest" /bin/speedtest
 fi
 ```
 
-A device that installed the CLI under the older `mkdir -p` code **satisfies both halves of that guard while sitting on a world-writable 0777 directory**. Put the mode fix after the guard and those devices return early forever — the exact population the line exists to remediate never gets remediated. Only the network download below the guard is worth skipping; re-asserting the directory mode is free.
+The kept binary must match `speedtest_bin_sha256`, the hash of the binary inside the pinned tarball, before it is re-owned, linked and trusted; a www-data CGI runs it, and older installs left the directory 0777, so a swapped binary would otherwise be linked onto PATH. A mismatch (or no `sha256sum`) deletes it and falls through to the pinned download. Update both hashes with the URL.
+
+The guard checks our own binary, not `command -v`, and re-asserts the `/bin/speedtest` link before it returns. `/bin` is on the rootfs, so the link can be gone (an uninstall, a rootfs wipe) while the binary on `/usrdata` stays; until 2026-12-16 the guard then missed the binary, tried a download, and on a modem without internet never relinked it (ledger BG6).
+
+A device that installed the CLI under the older `mkdir -p` code **satisfies that guard while sitting on a world-writable 0777 directory**. Put the mode fix after the guard and those devices return early forever — the exact population the line exists to remediate never gets remediated. Only the network download below the guard is worth skipping; re-asserting the directory mode is free.
 
 `/usrdata/root/bin` was found at mode **0777** on the live device — world-writable, holding a PATH-reachable binary that a `www-data` CGI execs. That is a local privilege-escalation path, and this ordering is what repairs it on every install and every OTA.
 
@@ -259,11 +268,11 @@ The old implementation swallowed the X, Escape and outside-click for the ~40 s a
 
 A download figure is never cyan and an upload figure is never rose, **in any state**. That is what lets someone glance at a finished run and know which number is which without reading the labels.
 
-**Why this is not blue and violet any more (2026-08-16).** The contract used to read *download → `primary` blue, upload → Carrier Violet (`--lte`), latency → Uplink Cyan*, and it was wrong in a way that only shows up across pages. `--primary` is simultaneously the 5G NR identity, the brand, and "in progress"; `--lte` is the 4G LTE identity. A user learned *blue = download* here and met *blue = NR* two clicks later on the Radio Information page — and an LTE speedtest painted its upload figure in the LTE hue for reasons that had nothing to do with LTE. **Direction and radio are orthogonal facts, so they now hold orthogonal hues.** See DESIGN.md > Colors > The Direction-Is-Not-A-Radio Rule and [color-system.md](color-system.md).
+**Why this is not blue and violet any more (2026-08-16).** The contract used to read *download → `primary` blue, upload → Carrier Violet (`--lte`), latency → Uplink Cyan*, and it was wrong in a way that only shows up across pages. `--primary` is simultaneously the 5G NR identity, the brand, and "in progress"; `--lte` is the 4G LTE identity. A user learned *blue = download* here and met *blue = NR* two clicks later on the Radio Information page — and an LTE speedtest painted its upload figure in the LTE hue for reasons that had nothing to do with LTE. **Direction and radio are orthogonal facts, so they now hold orthogonal hues.** See [DESIGN.md](../../../../docs/product/DESIGN.md) > Colors > The Direction-Is-Not-A-Radio Rule and [color-system.md](color-system.md).
 
 **Latency gave up cyan because cyan now means *upload*.** It went neutral rather than taking a fourth hue: latency has no direction, and a three-way readout does not need three hues when one of the three is directionless.
 
-These are **direction** fills under DESIGN.md's Identity-Chip Rule — they say *which* measurement, never *how good* it was — so each one also carries a direction glyph (`arrow_downward` / `arrow_upward` / `network_ping`) and the reading itself is machine voice (JetBrains Mono + `tabular-nums`). The glyph is not decoration: at container lightness in dark mode this system's tonal pairs collapse under red-green colour-vision simulation, so on a dark surface the arrow is the information and the hue is reinforcement.
+These are **direction** fills under `../../../../docs/product/DESIGN.md`'s Identity-Chip Rule — they say *which* measurement, never *how good* it was — so each one also carries a direction glyph (`arrow_downward` / `arrow_upward` / `network_ping`) and the reading itself is machine voice (JetBrains Mono + `tabular-nums`). The glyph is not decoration: at container lightness in dark mode this system's tonal pairs collapse under red-green colour-vision simulation, so on a dark surface the arrow is the information and the hue is reinforcement.
 
 ### Live figures deliberately do not tick
 
@@ -277,7 +286,7 @@ Where a value is not yet known, both surfaces render an em-dash rather than `0.0
 
 ### Step chips depart from the Filled-Chip Rule, on purpose
 
-The three step chips are **hand-composed containers, not `Badge` variants** — a documented departure from DESIGN.md's Filled-Chip Rule.
+The three step chips are **hand-composed containers, not `Badge` variants** — a documented departure from `../../../../docs/product/DESIGN.md`'s Filled-Chip Rule.
 
 Three of the four chip states would map cleanly (`success` / `destructive` / `muted`), but the **active** state carries the measurement's own hue, and at the time `Badge` offered only the two **radio** identity variants (`nr` / `lte`) — using `lte` to mean "upload" would have made the colour right and the semantics wrong. Splitting one three-chip row between `Badge` and hand-composed containers would be worse than composing all four consistently.
 
@@ -326,4 +335,4 @@ The one glyph added to the Material Symbols subset is **`cloud_off`** (used by t
 - **Never move `install -d` below the idempotence guard**, and never move `rm -f "$PID_FILE"` off the end of the harvest.
 - **`resp.ok` proves nothing** for `speedtest_servers.sh` — check `data.success`.
 - **A reboot clears the cached result.** Do not treat a missing result as a failure.
-- **The dialog's display numerals (44/52/26 px) sit off DESIGN.md's type ramp**, which tops out at the 30 px Display step. They are deliberate, comp-authoritative and **scoped to this file** — this is the product's only surface whose entire job, for ~40 seconds, is one number changing. Do not propose them as new ramp steps, The dashboard tile's figures use the shared `FIGURE` recipe (`components/dashboard/shapes.ts`: 11 px label over a 22 px numeral, 16 px below `@sm`) inside the pinned 68 px `SPEEDTEST.TILE`; changing either height breaks the skeleton mirror.
+- **The dialog's display numerals (44/52/26 px) sit off `../../../../docs/product/DESIGN.md`'s type ramp**, which tops out at the 30 px Display step. They are deliberate, comp-authoritative and **scoped to this file** — this is the product's only surface whose entire job, for ~40 seconds, is one number changing. Do not propose them as new ramp steps, The dashboard tile's figures use the shared `FIGURE` recipe (`components/dashboard/shapes.ts`: 11 px label over a 22 px numeral, 16 px below `@sm`) inside the pinned 68 px `SPEEDTEST.TILE`; changing either height breaks the skeleton mirror.

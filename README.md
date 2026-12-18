@@ -181,7 +181,7 @@ If you forget your QManager web GUI password, SSH into the modem as root and run
 qmanager_reset_password
 ```
 
-This removes the stored password hash (`/etc/qmanager/auth.json`) and the active session, then prompts you to open the QManager web UI to set a new password — no reinstall needed.
+This removes the stored password hash (`/etc/qmanager/auth.json`) and the active session, then prints a one-time setup code and a link; open the link to set a new password — no reinstall needed. `qmanager_setup_code` shows the code again.
 
 ---
 
@@ -402,7 +402,7 @@ The two tones are the **source pair for the entire design system**, not consumer
 | Ring | `oklch(0.623 0.214 259.815)` | Drives the dark-mode `--primary-container` and the active-nav tone |
 | Tail | `oklch(0.488 0.243 264.376)` | "Signal Blue", the light-mode `--primary`, used literally |
 
-Every neutral in the interface carries a trace of that hue, so surfaces read as a family. Changing either tone is a system-wide change, not an asset tweak. See [DESIGN.md](DESIGN.md) under Colors > Source color.
+Every neutral in the interface carries a trace of that hue, so surfaces read as a family. Changing either tone is a system-wide change, not an asset tweak. See DESIGN.md in the QManager design canon, under Colors > Source color.
 
 ---
 

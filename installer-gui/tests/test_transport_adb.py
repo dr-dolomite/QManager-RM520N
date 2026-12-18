@@ -16,8 +16,8 @@ ADB = Path("adb.exe")
 
 DEVICES_OUT = (
     "List of devices attached\n"
-    "61368cd2               device product:mdm9x targe model:RM520N transport_id:1\n"
-    "b7e3d6f1               unauthorized transport_id:2\n"
+    "0000a0a0               device product:mdm9x targe model:RM520N transport_id:1\n"
+    "0000b0b0               unauthorized transport_id:2\n"
     "deadbeef               offline transport_id:3\n"
     "\n"
 )
@@ -43,8 +43,8 @@ def test_list_devices_parses_states():
     run = fake_runner({"devices": (0, DEVICES_OUT, "")})
     devices = list_devices(ADB, runner=run)
     assert [(d.serial, d.state) for d in devices] == [
-        ("61368cd2", "device"),
-        ("b7e3d6f1", "unauthorized"),
+        ("0000a0a0", "device"),
+        ("0000b0b0", "unauthorized"),
         ("deadbeef", "offline"),
     ]
     assert devices[0].model == "RM520N"
@@ -58,7 +58,7 @@ def test_list_devices_ignores_header_and_blanks():
 def test_exec_returns_remote_exit_code_not_adb_status():
     # adb exits 0 while the remote command failed with 3.
     run = fake_runner({"shell": (0, "some output\n__QM_RC=3\n", "")})
-    t = AdbTransport(ADB, "61368cd2", runner=run)
+    t = AdbTransport(ADB, "0000a0a0", runner=run)
     result = t.exec("false")
     assert result.exit_code == 3
     assert result.stdout == "some output"
@@ -66,9 +66,9 @@ def test_exec_returns_remote_exit_code_not_adb_status():
 
 def test_exec_targets_the_requested_serial():
     run = fake_runner({"shell": (0, "__QM_RC=0\n", "")})
-    AdbTransport(ADB, "61368cd2", runner=run).exec("true")
+    AdbTransport(ADB, "0000a0a0", runner=run).exec("true")
     argv = run.calls[0]
-    assert argv[1] == "-s" and argv[2] == "61368cd2"
+    assert argv[1] == "-s" and argv[2] == "0000a0a0"
 
 
 def test_exec_strips_ansi_before_parsing():

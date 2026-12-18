@@ -1509,5 +1509,11 @@
     "strong_label": "使用強密碼",
     "strong_hint_label": "關於強密碼",
     "strong_hint": "需要包含大寫字母、小寫字母和數字。"
+  },
+  "christmas": {
+    "title": "聖誕快樂",
+    "title_second_line": "新年快樂",
+    "message": "願假期裡訊號滿格、延遲低、數據機穩定運作。感謝你今年使用 QManager。",
+    "dismiss": "謝謝，你也是"
   }
 }

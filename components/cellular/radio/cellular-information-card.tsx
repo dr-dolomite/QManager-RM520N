@@ -1,3 +1,18 @@
+// Connection details: the handover-cadence half of /cellular/ Radio Information. Everything
+// here changes on attach or handover, never per poll, so it lays its three groups side by
+// side and cannot dictate the page's height. Re-skin of the outgoing `cell-data.tsx`: the
+// domain logic (which RAT owns Cell ID, why eNodeB/Sector are never computed here, the IPv6
+// compression) is unchanged.
+//
+// Filled pill rows on `surface-container` under three eyebrows replace hairline rows: this
+// is a ~12-row glance surface, and hairlines stay for genuine tables (DESIGN.md).
+// `Network type` and `Carrier aggregation` were deleted because they restated a summary
+// tile above them, and the CA row re-derived a count `summariseRadio` owns.
+//
+// Not built from the comp: the `advanced` two-tier split (a design-tool boolean, so eNodeB,
+// Sector and the hex TAC render at one detail level), and the "nothing here is derived
+// except the frequencies" footnote, which is false.
+
 "use client";
 
 import * as React from "react";
@@ -39,76 +54,26 @@ import {
 } from "@/types/modem-status";
 import { useUnitPreferences } from "@/hooks/use-system-settings";
 
-// =============================================================================
-// Connection details — the HANDOVER-cadence half of /cellular/ Radio Information
-// =============================================================================
-// Everything here changes on attach or handover; nothing here changes per poll.
-// That is why it is no longer a column beside the live card, height-locked to
-// it: the page is split by cadence now, and this half lays its three groups out
-// side by side so a static reference card cannot dictate the page's height.
-//
-// Two rows were DELETED rather than moved. `Network type` and `Carrier
-// aggregation` each restated a summary tile sitting ~200px above them on the
-// same screen, and the CA row additionally re-derived a count that
-// `summariseRadio` already owned — a second derivation of one fact is a
-// contradiction waiting for the poll where the two sources disagree.
-//
-// Three rows were ADDED from data the poller already returned and this page
-// threw away: link uptime, the address family actually carrying traffic, and
-// the timing-advance distance estimate.
-//
-// Re-skin of the outgoing `components/cellular/cell-data.tsx`. The domain logic
-// (which RAT owns Cell ID, why eNodeB/Sector are never computed here, the IPv6
-// compression) is carried over unchanged; only the vocabulary is new.
-//
-// The vocabulary IS the change: hairline `Separator` rows are replaced by
-// filled pill rows on `surface-container`, grouped under three eyebrows. Pills
-// are right for this card because it is a ~12-row glance surface, not a data
-// table — hairlines stay reserved for genuine tables (DESIGN.md).
-//
-// Two things in the approved comp are deliberately NOT built:
-//
-//   1. The `advanced` two-tier split. It reads like a user control but it is a
-//      design-tool editor boolean — there is no toggle anywhere in the comp. So
-//      eNodeB, Sector and the hex TAC render unconditionally, at ONE detail
-//      level.
-//   2. The "nothing here is derived except the frequencies" footnote, which is
-//      false on six counts (quality words, bar widths, the ANCHOR role, the
-//      bandwidth sum, the TAC hex, and duplex mode are all derived).
-// =============================================================================
-
 // -----------------------------------------------------------------------------
 // Geometry — exported so the skeleton cannot drift from the real rows
 // -----------------------------------------------------------------------------
 
-/**
- * The Skeleton-Mirror Rule made mechanical: the loading state and the loaded
- * state read these same constants, so the handoff is a crossfade rather than a
- * reflow. Change a pad here and both sides move together.
- */
+/** The Skeleton-Mirror Rule made mechanical: the loading and loaded states read these constants, so the handoff is a crossfade. */
 export const ROW_SHAPE =
-  "flex items-center justify-between gap-4 rounded-pill bg-surface-container px-4 py-[0.6875rem]";
+  "flex items-center justify-between gap-4 rounded-pill bg-surface-container min-h-10 px-4 py-2";
 
 /**
- * The half-width eNodeB / Sector pair. Same vertical padding and type size as
- * `ROW_SHAPE` — the comp drew this pair a notch tighter with 12px text, but
- * that reads as a demotion sitting inside a card where every other row is
- * 13px, and nothing about eNodeB/Sector is less important than the rows
- * around it. Only the horizontal gap and padding are tuned for the half
- * width, so the pair matches its neighbors' height exactly.
+ * The half-width eNodeB / Sector pair. Same vertical padding and type size as `ROW_SHAPE`,
+ * so the pair matches its neighbours' height; only the horizontal gap and padding are tuned.
  */
 export const ROW_SHAPE_COMPACT =
-  "flex min-w-0 flex-1 items-center justify-between gap-2.5 rounded-pill bg-surface-container px-4 py-[0.6875rem]";
+  "flex min-w-0 flex-1 items-center justify-between gap-2.5 rounded-pill bg-surface-container min-h-10 px-4 py-2";
 
-/** Vertical rhythm: 5px between rows, 9px between an eyebrow and its rows. */
-export const ROW_STACK = "flex flex-col gap-[0.3125rem]";
-export const GROUP_STACK = "flex flex-col gap-[0.5625rem]";
+/** Vertical rhythm: 4px between rows, 8px between an eyebrow and its rows. A row is 40px (`min-h-10 py-2` around the 20px line box). */
+export const ROW_STACK = "flex flex-col gap-1";
+export const GROUP_STACK = "flex flex-col gap-2";
 
-/**
- * Label and value share one line box so a Skeleton bar and a glyph of text
- * occupy identical height. 13px is an approved off-ramp size for dense radio
- * rows; the explicit `leading-5` is what makes it safe.
- */
+/** Label and value share one line box so a Skeleton bar and a line of text have the same height; 13px is an approved off-ramp size for dense radio rows. */
 export const ROW_LINE = "flex h-5 items-center";
 export const ROW_LABEL =
   "text-[0.8125rem] font-semibold leading-5 text-on-surface-variant";
@@ -117,23 +82,14 @@ export const ROW_VALUE = "text-[0.8125rem] font-semibold leading-5";
 export const EYEBROW_CLASS =
   "px-1.5 text-[0.6875rem] font-semibold uppercase leading-none tracking-[0.09em] text-on-surface-variant";
 
-/**
- * The literal row sequence of each group, so the skeleton renders the true
- * shape of the card rather than an approximation of it. `split` is the
- * half-width eNodeB / Sector pair.
- */
+/** The literal row sequence of each group, so the skeleton has the true shape. `split` is the half-width eNodeB / Sector pair. */
 export const GROUP_SHAPES = {
   connection: ["row", "row", "row", "row"],
   identity: ["row", "split", "row", "row"],
   addressing: ["row", "row", "row", "row"],
 } as const satisfies Record<string, readonly ("row" | "split")[]>;
 
-/**
- * The three groups sit side by side rather than stacked. Container queries
- * against the card's own `@container/cellinfo`, not the viewport — this card is
- * now full-width on the page, so its width is the page's width and a viewport
- * breakpoint would be measuring the wrong box.
- */
+/** The three groups sit side by side. Container queries on the card's own `@container/cellinfo`, since the card is full width and a viewport breakpoint would measure the wrong box. */
 export const GROUP_GRID =
   "grid grid-cols-1 items-start gap-x-6 gap-y-5 @2xl/cellinfo:grid-cols-2 @4xl/cellinfo:grid-cols-3";
 
@@ -171,11 +127,7 @@ function Row({
   );
 }
 
-/**
- * A value that is present, or a quiet statement that it is not. Deliberately
- * not a bare "-": a dash reads as a rendering failure inside a filled pill,
- * where there is no column rule to tell the eye the slot is simply empty.
- */
+/** A present value, or a quiet statement that it is not: a bare "-" reads as a rendering failure inside a filled pill. */
 function Value({
   value,
   fallback,
@@ -204,12 +156,7 @@ function Value({
   );
 }
 
-/**
- * Copy affordance. The comp draws this as a bare glyph `<span>` — not
- * focusable and with no accessible name, which is not shippable. It is a real
- * button here, and it confirms visibly (glyph swap) as well as through the
- * toast, because a toast can be missed on a wide monitor.
- */
+/** Copy affordance: a real button (the comp's bare span had no name and no focus) that confirms by glyph swap as well as toast, which a wide monitor can miss. */
 function CopyButton({ value, label }: { value: string; label: string }) {
   const { t } = useTranslation("cellular");
   const [copied, setCopied] = React.useState(false);
@@ -258,10 +205,9 @@ function CopyButton({ value, label }: { value: string; label: string }) {
 }
 
 /**
- * An address row. IPv6 arrives from the modem as sixteen dotted decimal octets
- * (AT+CGCONTRDP) and is compressed to RFC 5952 for reading; the uncompressed
- * form stays reachable through a tooltip whose trigger is the value itself, so
- * there is no extra glyph and the trigger is keyboard-reachable by construction.
+ * An address row. IPv6 arrives as sixteen dotted decimal octets (AT+CGCONTRDP) and is
+ * compressed to RFC 5952; the full form stays in a tooltip whose trigger is the value, so
+ * it is keyboard-reachable without an extra glyph.
  */
 function AddressRow({
   label,
@@ -353,20 +299,18 @@ function SkeletonRow({ compact = false }: { compact?: boolean }) {
   );
 }
 
-/**
- * `shape` is the group's real row sequence, not a count, so the skeleton puts
- * the eNodeB/Sector split pair at the same index the loaded card does.
- */
+/** `shape` is the group's real row sequence, so the skeleton puts the split pair at the loaded card's index. */
 function SkeletonGroup({ shape }: { shape: readonly ("row" | "split")[] }) {
   return (
     <div className={GROUP_STACK}>
       <div className="px-1.5">
+        {/* h-[0.6875rem] mirrors the 11px eyebrow line: sized to type, so exempt */}
         <Skeleton className="h-[0.6875rem] w-24 rounded-inline" />
       </div>
       <div className={ROW_STACK}>
         {shape.map((kind, i) =>
           kind === "split" ? (
-            <div key={i} className="flex gap-[0.3125rem]">
+            <div key={i} className="flex gap-1">
               <SkeletonRow compact />
               <SkeletonRow compact />
             </div>
@@ -411,10 +355,8 @@ function CardShell({
   children: React.ReactNode;
 }) {
   return (
-    // No border: the card already carries a tonal fill, and a hairline on top of
-    // a fill is the doubled-container the migration removes.
-    // `h-full` is gone with the page's height lock: this card is reference
-    // material and now ends where its content ends.
+    // No border: the card has a tonal fill, and a hairline on it is a doubled container.
+    // No `h-full`: this is reference material and ends where its content ends.
     <Card className="@container/cellinfo gap-5 rounded-hero border-0 bg-surface py-[1.625rem] shadow-sm">
       <CardHeader className="gap-1 px-7">
         {/* The comp draws 22px; the product's Headline step is `text-xl` (20px)
@@ -461,10 +403,8 @@ export function CellularInformationCard({
   const isSA = network?.type === "5G-SA";
   const cellId = isSA ? nr?.cell_id : lte?.cell_id;
   const tac = isSA ? nr?.tac : lte?.tac;
-  // NEVER computed here. The backend pre-splits both, and the arithmetic
-  // differs by RAT: LTE's 28-bit ECI splits /256 and %256, NR's 36-bit NCI
-  // splits /16384 and %16384. Deriving them in the UI would silently produce
-  // LTE-shaped numbers for an SA cell.
+  // Never computed here: the backend pre-splits both, and the arithmetic differs by RAT
+  // (LTE's 28-bit ECI splits /256 and %256, NR's 36-bit NCI /16384 and %16384).
   const enodebId = isSA ? nr?.enodeb_id : lte?.enodeb_id;
   const sectorId = isSA ? nr?.sector_id : lte?.sector_id;
   const nodeLabel = isSA
@@ -477,22 +417,17 @@ export function CellularInformationCard({
   const ipv4Label = t("radio_info.rows.wan_ipv4");
   const ipv6Label = t("radio_info.rows.wan_ipv6");
 
-  // How long THIS attach has been up — not device uptime. A link that has been
-  // up four minutes on a modem that has been up four days is the single most
-  // useful thing this card can say about an intermittent connection, and the
-  // poller has been reporting it all along with nobody reading it here.
+  // How long this attach has been up, not device uptime: a four-minute link on a four-day
+  // modem is the most useful thing this card can say about an intermittent connection.
   const connUptime = data?.device?.conn_uptime_seconds ?? 0;
 
-  // Which address family actually carried the last successful probe. `ipv6`
-  // means the IPv4 leg failed and the fallback took over — a real finding on a
-  // page two rows below "WAN IPv4", and invisible until now.
+  // Which address family carried the last successful probe. `ipv6` means the IPv4 leg
+  // failed and the fallback took over.
   const lastFamily = data?.connectivity?.last_family ?? null;
 
-  // Timing-advance distance. Same RAT branch as the identity rows above, so the
-  // estimate always describes the cell whose ID is printed beside it. The value
-  // is DERIVED — TA is quantised in ~78m steps on LTE — so it carries the same
-  // focusable marker the inferred-SCS field uses rather than being printed as
-  // though the modem measured it.
+  // Timing-advance distance, from the same RAT branch as the identity rows so it describes
+  // the cell whose ID is printed beside it. Derived (TA is quantised in ~78m steps on LTE),
+  // so it carries the focusable marker the inferred-SCS field uses.
   const distanceKm = isSA
     ? calculateNrDistance(nr?.ta ?? null)
     : calculateLteDistance(lte?.ta ?? null);
@@ -575,7 +510,7 @@ export function CellularInformationCard({
 
               <motion.div
                 variants={staggerRowItem}
-                className="flex gap-[0.3125rem]"
+                className="flex gap-1"
               >
                 <div className={ROW_SHAPE_COMPACT}>
                   <span className={cn(ROW_LABEL, "shrink-0")}>
@@ -670,15 +605,9 @@ export function CellularInformationCard({
 // -----------------------------------------------------------------------------
 // Retired formatters
 // -----------------------------------------------------------------------------
-// `formatNetworkType` and `formatCarrierAggregation` lived here and are gone
-// with the two rows that consumed them. The CA formatter carried a long note
-// about why its counts had to come from `summariseRadio` rather than
-// `ca_count` / `nr_ca_count` — that argument now survives where it is still
-// load-bearing, on `summariseRadio` itself in `lib/radio-info.ts` and on the
-// carrier tile in `summary-tiles.tsx`. Their i18n keys
-// (`radio_info.rows.network_type`, `radio_info.rows.carrier_aggregation`,
-// `radio_info.ca.*`) are left in the locale files: `network_type.*` is still
-// read by the tiles, and pruning the rest across five locales is churn with no
-// user-visible effect.
+// `formatNetworkType` and `formatCarrierAggregation` went with their rows. The argument
+// for taking CA counts from `summariseRadio` now lives on it in `lib/radio-info.ts` and on
+// the carrier tile in `summary-tiles.tsx`. Their i18n keys stay in the locale files
+// (`network_type.*` is still read by the tiles); pruning five locales has no user effect.
 
 export default CellularInformationCard;

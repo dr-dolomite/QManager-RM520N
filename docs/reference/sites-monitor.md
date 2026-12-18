@@ -1,6 +1,6 @@
 # Sites Monitor
 
-> **Applies to:** RM520N-GL (SDX65) · verified 2026-10-11 (serial `61368cd2`)
+> **Applies to:** RM520N-GL (SDX65) · verified 2026-10-11 (serial `<rm520n-unit>`)
 > **RG501Q-EU (SDX55):** unverified — see [`platform-matrix.md`](./platform-matrix.md)
 
 The Sites monitor measures how long it takes to open a TCP connection to each of a list of websites over the cellular link, every few minutes, and keeps a history of up to 90 days — the per-site latency view UniFi and WiFiman show. It exists because the one-host ICMP verdict in [Connection Quality](connection-quality.md) answers "is there internet?", not "is YouTube slow right now?". It is a separate root daemon, `qmanager_sites`, that never touches the modem serial port and does **not** feed the connectivity verdict, events or alerts. Its page is the **Sites** card on `/monitoring/latency`; the frontend's invariants (polling cadence, the range average, brand marks) are in [latency-monitor.md](latency-monitor.md).
@@ -100,7 +100,7 @@ curl -s -I --resolve <host>:80:<cached-ipv4> -o /dev/null --connect-timeout 1.5 
 
 `ms` is `time_connect − time_namelookup`, rounded to 0.1 ms, as in the sweep. Any HTTP reply with curl exit 0 counts, including a redirect to HTTPS.
 
-- **Plain HTTP on port 80, not HTTPS.** Measured on RM520N-GL `61368cd2` (2026-10-12): an HTTPS `HEAD` costs ~8.8 KB per site, an HTTP `HEAD` on :80 ~1.1 KB (13 of 13 answered). At 13 sites every 2 s the TLS handshake would dominate the traffic.
+- **Plain HTTP on port 80, not HTTPS.** Measured on RM520N-GL `<rm520n-unit>` (2026-10-12): an HTTPS `HEAD` costs ~8.8 KB per site, an HTTP `HEAD` on :80 ~1.1 KB (13 of 13 answered). At 13 sites every 2 s the TLS handshake would dominate the traffic.
 - **Why still a `HEAD`.** The device's curl has no `--connect-only` and no `telnet://` support, so a bare handshake is not available. bash 3.2 on the device has no `EPOCHREALTIME` and no `declare -A`, so the shell cannot time a connect itself, and the IP cache is a newline-separated `"host ipv4"` string.
 - **`--resolve` to a cached IPv4.** Each tick caches the `remote_ip` of every host name that answered and pins the next tick's probe to it, so live ticks do not hit the resolver every 2 s. A host that fails loses its entry and resolves fresh next tick; a change of the site list clears the cache. An IPv4-literal host is never cached.
 - `--max-time 1.8` keeps a tick near 2 s with a dead site in the list. The pacing sleep needs fractional `sleep`; if it is unavailable the daemon naps 1 s after each tick instead.
@@ -117,7 +117,7 @@ Shape:
 
 ### Cost
 
-Measured on RM520N-GL `61368cd2` (2026-10-12), 13 sites: about **25 MB per hour** of cellular data and about **+25 points** of the single CPU core while live mode runs. Nothing is spent while no browser holds the lease.
+Measured on RM520N-GL `<rm520n-unit>` (2026-10-12), 13 sites: about **25 MB per hour** of cellular data and about **+25 points** of the single CPU core while live mode runs. Nothing is spent while no browser holds the lease.
 
 ## Retention
 

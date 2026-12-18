@@ -657,4 +657,4 @@ Four `FIELD_TILE`s in `FIELD_GRID`: channel, PCI, SCS, band. The gate is a **sta
 - [at-command-transport.md](at-command-transport.md) — the AT lock that makes polling `status.sh` expensive, and the exit-status failure contract
 - [tmp-file-ownership.md](tmp-file-ownership.md) — the flag/PID files and the `root:root 0666` in-flight marker
 - [i18n.md](i18n.md) — why keys are never interpolated on this surface
-- `DESIGN.md` > Named Rules (Consistent-Layout, Glyph-Disc, Skeleton-Mirror, One-Scale, One-Loop, Field-Step)
+- `../../../../docs/product/DESIGN.md` > Named Rules (Consistent-Layout, Glyph-Disc, Skeleton-Mirror, One-Scale, One-Loop, Field-Step)

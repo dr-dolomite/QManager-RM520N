@@ -123,4 +123,4 @@ Both outages originated in files whose **subject** was arbitrary-value classes. 
 - [change-workflow.md](change-workflow.md) — the Phase 4 rule for harness prose, and what `bun run package` gates on
 - [cellular-settings-family.md](cellular-settings-family.md) — the family that carried six bare-var sites, and the interpolated-breakpoint failure
 - [ethernet.md](ethernet.md) — the last two bare-var sites in the tree, and the `tailwind-merge` name-sort trap that lives beside them
-- `DESIGN.md` > The One-Scale Rule — the duration scale these spellings are trying to name
+- `../../../../docs/product/DESIGN.md` > The One-Scale Rule — the duration scale these spellings are trying to name

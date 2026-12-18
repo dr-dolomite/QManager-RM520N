@@ -19,7 +19,8 @@
 | Family shapes | `components/onboarding/shapes.ts` (`SHELL_CARD`, `optionRow`, `INNER_TILE`, …) |
 | Steps | `components/onboarding/steps/step-{welcome,password,network-mode,connection,band-locking,web-port,done}.tsx` |
 | Password rules (shared with Change Password) | `components/auth/password-requirements.tsx`, `components/auth/strong-password-toggle.tsx` |
-| Setup gate | `GET /cgi-bin/quecmanager/auth/check.sh` → `setup_required` |
+| Setup gate | `GET /cgi-bin/quecmanager/auth/check.sh` → `setup_required`, `setup_code_required` |
+| Setup code | Printed by the installer as a link, `/setup/#code=…`; read by `app/setup/page.tsx` and sent as `setup_code` by `setupPassword()`. See [auth-rate-limiting.md](auth-rate-limiting.md#first-login-setup-code) |
 | i18n | namespace `onboarding` (`public/locales/<lang>/onboarding.json`); failures resolve through `errors`; SSH warning is `common` → `login.ssh_sync_failed` |
 
 ---
@@ -45,7 +46,7 @@ Skip is offered on steps 3–6 (`onSkip` in `onboarding-wizard.tsx`). Step 6 sav
 `app/setup/page.tsx` decides whether to render the wizard:
 
 1. `isLoggedIn()` true → `/dashboard/`.
-2. `GET auth/check.sh`. `{"authenticated": false, "setup_required": true}` → render the wizard. Any answer without `setup_required: true` → `/login/`.
+2. `GET auth/check.sh`. `{"authenticated": false, "setup_required": true, "setup_code_required": true}` → render the wizard. The page also takes `#code=…` from the address bar into state and clears it (`history.replaceState`); the Password step shows it in a "Setup code" field the user can edit or type by hand. `setup_code_required` false hides the field. Any answer without `setup_required: true` → `/login/`.
 3. A fetch or JSON failure retries — `CHECK_ATTEMPTS = 3`, `CHECK_RETRY_MS = 1500` — then falls back to **`/login/`**, never to the wizard.
 
 `useLogin()` in `hooks/use-auth.ts` makes the same choice from the other side: an unreachable `check.sh` leaves the login form in `ready`, not `setup_required`.

@@ -1509,5 +1509,11 @@
     "strong_label": "Usa password sicura",
     "strong_hint_label": "Informazioni sulle password sicure",
     "strong_hint": "Richiede lettere maiuscole, minuscole e caratteri numerici."
+  },
+  "christmas": {
+    "title": "Buon Natale",
+    "title_second_line": "e felice anno nuovo",
+    "message": "Segnale forte, ping basso e un modem tranquillo per tutte le feste. Grazie per aver usato QManager quest'anno.",
+    "dismiss": "Grazie, anche a te"
   }
 }

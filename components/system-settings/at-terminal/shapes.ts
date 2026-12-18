@@ -1,19 +1,8 @@
-// =============================================================================
-// AT Terminal — the console's geometry and tone contract
-// =============================================================================
-// The page shell, card grammar and state block are IMPORTED from the family one
-// level up and re-exported (the Logs / Languages precedent), so a component
-// inside this route imports from "./shapes" and never reaches across "../shapes".
-//
-// Everything below them is the console's own grammar. The transcript is a LOG
-// VIEW, not a settings surface: it keeps hairline rules on `--border` rather
-// than the tonal row pills used elsewhere in the family, because density
-// survives there where pills would not (DESIGN.md > Data display).
-//
-// The numbers this module adds:
-//
-//   42px prompt field   36px header action   32px gate disc   28px copy button
-// =============================================================================
+// AT Terminal geometry and tone contract: the console's own grammar, on top of the
+// page shell, card grammar and state block imported from the family one level up,
+// so a component here imports from "./shapes" and never from "../shapes".
+// The transcript is a log view, so it keeps hairline rules rather than tonal row
+// pills (DESIGN.md > Data display).
 
 import type { BadgeVariant } from "@/components/ui/badge";
 
@@ -61,14 +50,12 @@ export const FOCUS_RING_ON_POPOVER = `${FOCUS_RING_BASE} focus-visible:ring-offs
 /** Host = the confirmation gate's tonal container, the loudest mismatch. */
 export const FOCUS_RING_ON_WARNING = `${FOCUS_RING_BASE} focus-visible:ring-offset-warning-container`;
 
-/** The spin class, named once so the prompt and any sibling agree. */
 export const SPIN = "motion-safe:animate-spin";
 
 // -----------------------------------------------------------------------------
 // The card
 // -----------------------------------------------------------------------------
 
-/** The console body: transcript, hint, gate, prompt. */
 export const CONSOLE_BODY = "flex min-w-0 flex-col gap-3";
 
 /**
@@ -82,10 +69,7 @@ export const HEAD_ACTIONS =
 /** A default-size header action, tightened to the family's 13px voice. */
 export const HEAD_ACTION = "gap-1.5 px-3.5 text-[0.8125rem] font-medium";
 
-/** The glyph inside a header action, and inside the game chip. */
 export const HEAD_GLYPH = "size-4";
-
-/** The Signal Storm chip's glyph, sized to the chip's 12px text. */
 export const CHIP_GLYPH = "size-3";
 
 // -----------------------------------------------------------------------------
@@ -216,14 +200,12 @@ export const GATE = {
   COMMAND: "font-mono text-xs break-all opacity-90",
   ACTIONS: "flex flex-wrap items-center gap-2 pt-0.5",
   /**
-   * Both actions are RAW buttons, the `ConditionBlock` precedent, and both are
-   * re-grounded on the container's OWN ink. `variant="ghost"` plus a tonal fill
-   * is the trap `button.tsx` documents: ghost's `dark:hover:bg-accent/50`
-   * compiles to a `:is(.dark *)`-qualified selector and outranks a plain
-   * `hover:` override, so the tonal hover silently loses in dark mode.
+   * Both actions are raw buttons, re-grounded on the container's own ink. A
+   * ghost variant plus a tonal fill loses its dark-mode hover to the primitive's
+   * `dark:hover:bg-accent/50` (see `button.tsx`).
    */
   ACTION_BASE:
-    "inline-flex h-[2.625rem] items-center justify-center gap-2 rounded-pill px-5 text-sm font-semibold transition-colors duration-[var(--duration-quick)] ease-out",
+    "inline-flex h-10 pointer-coarse:h-11 items-center justify-center gap-2 rounded-pill px-5 text-sm font-semibold transition-colors duration-[var(--duration-quick)] ease-out",
   CONFIRM:
     "bg-on-warning-container text-warning-container hover:bg-on-warning-container/90 focus-visible:ring-on-warning-container",
   DISMISS:
@@ -234,7 +216,7 @@ export const GATE = {
 // The prompt
 // -----------------------------------------------------------------------------
 
-const PROMPT_HEIGHT = "h-[2.625rem]";
+const PROMPT_HEIGHT = "h-10 pointer-coarse:h-11";
 
 /**
  * The family's `FOCUS_RING`, on the `focus-within` axis — the ring belongs to
@@ -244,7 +226,7 @@ const PROMPT_HEIGHT = "h-[2.625rem]";
 const PROMPT_RING =
   "focus-within:outline-none focus-within:ring-[3px] focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-surface";
 
-/** The prompt bar: a 10px field shell (SHELL resolution) holding a bare input and the Send pill. */
+/** The prompt bar: a field shell holding a bare input and the Send pill. */
 export const PROMPT = {
   ROOT: `flex ${PROMPT_HEIGHT} w-full items-center gap-2 rounded-field bg-surface-container pr-1.5 pl-4 ${PROMPT_RING}`,
   /** The `❯` glyph. A prompt sigil, so mono. */
@@ -253,10 +235,10 @@ export const PROMPT = {
   INPUT:
     "placeholder:text-on-surface-variant min-w-0 flex-1 border-0 bg-transparent font-mono text-[0.84375rem] outline-none disabled:cursor-not-allowed disabled:opacity-50",
   /**
-   * The Send pill, inset inside the bar. It paints 34px and cannot grow inside
-   * a 42px bar, so the coarse-pointer floor is met by the family's overlay.
+   * The Send pill, inset inside the bar. It paints 32px (36px coarse) and
+   * cannot grow inside a 40px (44px coarse) bar, so the 44px floor is met by the family's overlay.
    */
-  SEND: `h-[2.125rem] flex-none gap-1.5 px-4 text-[0.8125rem] font-semibold ${COARSE_TARGET}`,
+  SEND: `h-8 pointer-coarse:h-9 flex-none gap-1.5 px-4 text-[0.8125rem] font-semibold ${COARSE_TARGET}`,
   SEND_GLYPH: "size-4",
 } as const;
 

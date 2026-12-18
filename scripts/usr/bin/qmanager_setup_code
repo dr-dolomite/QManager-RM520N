@@ -1,0 +1,132 @@
+#!/bin/sh
+# qmanager_setup_code: create, show or rotate the one-time setup code.
+#
+# The first login sets the QManager and root passwords, so it needs proof that
+# the person at the browser also has shell access to the unit. This helper owns
+# that proof: a 12-character code in /etc/qmanager/setup_code that the CGI
+# (auth/login.sh) checks and deletes on a successful setup.
+#
+# Usage (as root):
+#   qmanager_setup_code          show the code and link, creating a code if none exists
+#   qmanager_setup_code --new    replace the code with a fresh one, then show it
+#   qmanager_setup_code --quiet  create a code if none exists, print nothing (installer)
+#
+# Exit 0 = code ready; 1 = unit already claimed or the code could not be written.
+# Doc: docs/reference/auth-rate-limiting.md ("First-login setup code")
+
+PATH=/usr/sbin:/usr/bin:/sbin:/bin:/opt/bin:$PATH
+
+AUTH_CONFIG="/etc/qmanager/auth.json"
+CODE_FILE="/etc/qmanager/setup_code"
+LOCK_FILE="/tmp/qmanager_setup.lock"
+LIB_DIR="/usr/lib/qmanager"
+
+MODE=show
+case "$1" in
+    "") ;;
+    --new) MODE=new ;;
+    --quiet) MODE=quiet ;;
+    *) printf 'Usage: qmanager_setup_code [--new|--quiet]\n' >&2; exit 2 ;;
+esac
+
+if [ "$(id -u)" != "0" ]; then
+    printf 'qmanager_setup_code must run as root.\n' >&2
+    exit 1
+fi
+
+# 12 characters of Crockford base32 (no I, L, O, U). 256 is a multiple of 32, so
+# a byte modulo 32 is unbiased.
+generate_code() {
+    head -c 12 /dev/urandom 2>/dev/null | od -An -tu1 | awk '
+        BEGIN { a = "0123456789ABCDEFGHJKMNPQRSTVWXYZ" }
+        { for (i = 1; i <= NF; i++) s = s substr(a, ($i % 32) + 1, 1) }
+        END { print s }'
+}
+
+# Reuse an existing code only if it is well formed on a regular file with mode 0600 owned by
+# www-data; sets $existing. Anything else is replaced, never trusted.
+existing_code_ok() {
+    existing=""
+    [ -f "$CODE_FILE" ] && [ ! -L "$CODE_FILE" ] || return 1
+    set -- $(ls -ldn "$CODE_FILE" 2>/dev/null)
+    case "$1" in -rw-------|-rw-------[.+]) ;; *) return 1 ;; esac
+    want_uid=$(id -u www-data 2>/dev/null) || return 1
+    [ "$3" = "$want_uid" ] || return 1
+    existing=$(head -n 1 "$CODE_FILE" 2>/dev/null | tr -d ' \r\n')
+    [ "${#existing}" -eq 12 ] || return 1
+    case "$existing" in *[!0-9ABCDEFGHJKMNPQRSTVWXYZ]*) return 1 ;; esac
+    return 0
+}
+
+# Everything below runs under the lock the CGI takes in qm_setup_claim, so a claim and a
+# rotation never overlap.
+run() {
+    if [ -e "$AUTH_CONFIG" ]; then
+        printf 'This unit is already set up, so it has no setup code.\n' >&2
+        printf 'To start over, run qmanager_reset_password.\n' >&2
+        exit 1
+    fi
+
+    if [ "$MODE" = "new" ] || ! existing_code_ok; then
+        code=$(generate_code)
+        if [ "${#code}" -ne 12 ]; then
+            printf 'Could not generate a setup code.\n' >&2
+            exit 1
+        fi
+        # The CGI runs as www-data and must read and delete the file, so it owns it. The
+        # file is built one folder up (root-only /etc, same filesystem) and renamed in, as www-data
+        # owns the code folder and could plant a link there for root to follow; a rename
+        # replaces such a link instead.
+        tmp=$(mktemp "${CODE_FILE%/*/*}/.qmanager_setup_code.XXXXXX" 2>/dev/null) || tmp=""
+        if [ -z "$tmp" ] \
+            || ! printf '%s\n' "$code" > "$tmp" 2>/dev/null \
+            || ! chown -h www-data:www-data "$tmp" 2>/dev/null \
+            || ! chmod 600 "$tmp" 2>/dev/null \
+            || ! mv -f "$tmp" "$CODE_FILE" 2>/dev/null; then
+            [ -n "$tmp" ] && rm -f "$tmp"
+            printf 'Could not write %s.\n' "$CODE_FILE" >&2
+            exit 1
+        fi
+    else
+        code="$existing"
+    fi
+
+    [ "$MODE" = "quiet" ] && exit 0
+
+    # Link host: the LAN gateway, plus the HTTPS port when it is not 443.
+    host=""
+    if [ -f "$LIB_DIR/lan_subnet.sh" ] && . "$LIB_DIR/lan_subnet.sh" 2>/dev/null; then
+        lan_rest=$(qm_lan_read 2>/dev/null) && host=${lan_rest%% *}
+    fi
+    case "$host" in ""|*[!0-9.]*) host="192.168.225.1" ;; esac
+    if [ -f "$LIB_DIR/web_port.sh" ] && . "$LIB_DIR/web_port.sh" 2>/dev/null; then
+        wp_read_file
+        [ "$WP_HTTPS" = "443" ] || host="$host:$WP_HTTPS"
+    fi
+
+    pretty=$(printf '%s' "$code" | sed 's/^\(....\)\(....\)\(....\)$/\1-\2-\3/')
+
+    printf 'Setup code:  %s\n' "$pretty"
+    printf 'Or open:     https://%s/setup/#code=%s\n' "$host" "$code"
+}
+
+[ -e "$LOCK_FILE" ] || ( umask 022; set -C; : > "$LOCK_FILE" ) 2>/dev/null
+# Refuse a FIFO or link planted at this /tmp path; www-data must be able to read the lock.
+if [ ! -f "$LOCK_FILE" ] || [ -L "$LOCK_FILE" ]; then
+    echo "$LOCK_FILE is not a plain file. Remove it and try again." >&2
+    exit 1
+fi
+chmod 644 "$LOCK_FILE" 2>/dev/null
+(
+    tries=0
+    while ! flock -x -n 8 2>/dev/null; do
+        tries=$((tries + 1))
+        if [ "$tries" -ge 10 ]; then
+            printf 'Another setup step is running. Try again in a moment.\n' >&2
+            exit 1
+        fi
+        sleep 1
+    done
+    run
+) 8<"$LOCK_FILE"
+exit $?

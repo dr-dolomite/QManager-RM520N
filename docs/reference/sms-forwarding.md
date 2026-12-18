@@ -1,6 +1,6 @@
 # SMS Forwarding (RM520N-GL)
 
-> **Applies to:** RM520N-GL (SDX65) · UI ported 2026-11, not visually verified · `qsms` daemon verified 2026-10-28 on serial 61368cd2
+> **Applies to:** RM520N-GL (SDX65) · UI ported 2026-11, not visually verified · `qsms` daemon verified 2026-10-28 on serial `<rm520n-unit>`
 > **RG501Q-EU (SDX55):** `qsms` is on the WMS backend there since `qmanager_atd` 0.7.1 (T8.1), so `qsms watch` is available and the daemon wakes on events as on the RM520N-GL. WMS event registration was seen (`watch` printed `ready`, scan 2026-10-28), but an incoming message's indication and a forwarded send are **not proven** on that device — see [`platform-matrix.md`](./platform-matrix.md#at-transport)
 
 > A systemd daemon that auto-relays every new incoming SMS to a configured phone number as `From <sender>: <body>`. It wakes on a modem new-message event, holds multi-part messages until they are complete, seeds silently on first run so it never sprays the existing inbox, guards against relaying its own messages, retries failed sends, and stays enabled through delivery failures.
@@ -77,7 +77,7 @@ The daemon is a **UCI-gated service**: it is listed in `UCI_GATED_SERVICES` in `
 
 While forwarding is disabled or the target is invalid, the daemon stops the watch supervisor and sleeps 15 s per pass. Every idle sleep is `sf_sleep` (`sleep & wait`, the sleep killed in `sf_cleanup`): BusyBox ash runs a trap only after a foreground child ends, so a foreground `sleep 15` delayed SIGTERM by up to 15 s.
 
-> ℹ️ NOTE: An OTA from v0.1.14–v0.1.18 used to leave `qmanager-sms-forward` in `failed (Result: timeout)`: the old daemon did not exit on SIGTERM, so the stop ran into the 90 s default timeout (seen on the RG501Q-EU, 2026-10-29). Fixed in the installer, which now owns the stop: `stop_services()` runs `systemctl --no-block stop qmanager-sms-forward` (queued first so `Restart=on-failure` cannot respawn it), then `systemctl kill -s KILL qmanager-sms-forward` (the whole cgroup), and after the batched stop `systemctl reset-failed` on the named qmanager units only. `uninstall_rm520n.sh` does the same. Measured on the RM520N-GL (`61368cd2`, 2026-10-31, UI OTA): the unit was `inactive (dead)`, `Result=success`, about 1 s after the stop step began.
+> ℹ️ NOTE: An OTA from v0.1.14–v0.1.18 used to leave `qmanager-sms-forward` in `failed (Result: timeout)`: the old daemon did not exit on SIGTERM, so the stop ran into the 90 s default timeout (seen on the RG501Q-EU, 2026-10-29). Fixed in the installer, which now owns the stop: `stop_services()` runs `systemctl --no-block stop qmanager-sms-forward` (queued first so `Restart=on-failure` cannot respawn it), then `systemctl kill -s KILL qmanager-sms-forward` (the whole cgroup), and after the batched stop `systemctl reset-failed` on the named qmanager units only. `uninstall_rm520n.sh` does the same. Measured on the RM520N-GL (`<rm520n-unit>`, 2026-10-31, UI OTA): the unit was `inactive (dead)`, `Result=success`, about 1 s after the stop step began.
 
 ---
 

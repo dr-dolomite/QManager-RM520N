@@ -23,7 +23,7 @@ below — so Phase D is a delivery/mirror job, not an offline-package-manager jo
 
 ## What the probe established (context both tracks need)
 
-Device: RG501Q-EU, adb serial `b7e3d6f1`, uid=0 root shell.
+Device: RG501Q-EU, adb serial `<rg501q-unit>`, uid=0 root shell.
 
 - `Project Name: RG501QEU_VD` — **not** the literal `RG501Q-EU` the spec's
   profile example assumes. Glob `RG501Q*` still matches.
@@ -301,7 +301,7 @@ Then:
   /usrdata layout, or OTA. Validate CGI as www-data, never as root.
 
 - TWO LIVE DEVICES. RM520N-GL over SSH (.env triad, never print a value);
-  RG501Q-EU over adb serial b7e3d6f1, a uid=0 root shell with no www-data speed
+  RG501Q-EU over adb serial <rg501q-unit>, a uid=0 root shell with no www-data speed
   bump. Read-only unless the tracker records that I approved a specific write.
   The RG501Q carries a previous owner's FAILED v0.1.12 install: only the Rust
   ping daemon works, the poller emits nothing without jq, lighttpd is not

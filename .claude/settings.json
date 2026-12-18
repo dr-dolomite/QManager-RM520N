@@ -25,5 +25,6 @@
     "baseRef": "head"
   },
   "includeCoAuthoredBy": false,
-  "gitAttribution": false
+  "gitAttribution": false,
+  "autoMemoryEnabled": false
 }

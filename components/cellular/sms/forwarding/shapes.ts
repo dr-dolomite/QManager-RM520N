@@ -1,12 +1,9 @@
 // =============================================================================
-// SMS Forwarding — the family shape module
+// SMS Forwarding shapes
 // =============================================================================
-// Scoped to `sms/forwarding/`: the two forwarding cards and the page shell are
-// the only consumers. The SMS Center is a two-pane conversation UI with its own
-// layout, so nothing here implies a shared contract with it. Follows the
-// per-family convention (`band-locking/shapes.ts`, `cell-scanner/shapes.ts`):
-// geometry lives here once, and the loaded view and its skeleton both read it,
-// so a skeleton never restates a number and the handoff never snaps.
+// Geometry for the two forwarding cards and the page shell, read by both the loaded view
+// and its skeleton so the handoff never snaps. Scoped to `sms/forwarding/`; the SMS Center
+// has its own layout.
 // =============================================================================
 
 import type { ConditionTone } from "@/components/cellular/condition-screen";
@@ -26,10 +23,9 @@ export const CARD_CELL = "h-full *:data-[slot=card]:h-full";
 // -----------------------------------------------------------------------------
 
 /**
- * The SMS Forwarding cards. `rounded-card` (16px), not `rounded-hero`: two
- * co-equal, height-locked peers in a 2-up grid means neither anchors, so both
- * take the `card` step. Declares `@container/card` at the call site, as the
- * canon requires (`Card` does not).
+ * The SMS Forwarding cards. `rounded-card`, not `rounded-hero`: two co-equal, height-locked
+ * peers means neither anchors. Declares `@container/card` at the call site, as the canon
+ * requires (`Card` does not).
  */
 export const CARD_SHELL =
   "@container/card h-full gap-5 rounded-card border-0 bg-surface py-6 shadow-[var(--shadow-whisper)]";
@@ -44,11 +40,11 @@ export const CARD_FOOT_GUTTER = "px-6";
 /** Skeleton line boxes for the forwarding form, mirroring the loaded rows. */
 export const FORM_SKELETON = {
   /** The On/Off segmented pill. */
-  TOGGLE: "h-[2.625rem] w-32 rounded-pill",
+  TOGGLE: "h-10 pointer-coarse:h-11 w-32 rounded-pill",
   LABEL: "h-4 w-28 rounded-inline",
   INPUT: "h-9 w-full max-w-sm rounded-field",
   /** The `SaveButton` in the card foot. */
-  ACTION: "h-[2.625rem] w-32 rounded-pill",
+  ACTION: "h-10 pointer-coarse:h-11 w-32 rounded-pill",
 } as const;
 
 // -----------------------------------------------------------------------------
@@ -68,10 +64,7 @@ export const HEALTH_SHAPE = {
   QUIET_ROW: "flex items-center gap-2 text-sm text-on-surface-variant",
 } as const;
 
-/**
- * Pinned block heights, in px, spent as inline styles at both the loaded and
- * skeleton ends so the handoff never snaps.
- */
+/** Pinned block heights in px, spent as inline styles at the loaded and skeleton ends. */
 export const HEALTH_HEIGHT = {
   STATE: 80,
   BUBBLE: 44,
@@ -82,14 +75,12 @@ export const HEALTH_HEIGHT = {
 export const HEALTH_SKELETON = {
   EYEBROW: "h-4 w-28 rounded-inline",
   HINT: "h-4 w-44 rounded-inline",
-  ACTION: "h-[2.625rem] w-32 rounded-pill",
+  ACTION: "h-10 pointer-coarse:h-11 w-32 rounded-pill",
 } as const;
 
 /**
- * Relay health -> a container tone. Four states, four DISTINCT glyphs: the
- * containers sit as close as 1.03:1, so the glyph is the separating channel.
- * `unconfigured` takes `primary` (an invitation, not a fault); `off` is
- * `neutral` (a choice, not a state to alarm about).
+ * Relay health -> a container tone. Four distinct glyphs, since the containers sit as close
+ * as 1.03:1. `unconfigured` is `primary` (an invitation, not a fault); `off` is `neutral`.
  */
 export const HEALTH_TONE = {
   active: "success",

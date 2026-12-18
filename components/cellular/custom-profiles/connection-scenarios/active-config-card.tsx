@@ -1,3 +1,10 @@
+// =============================================================================
+// ActiveConfigCard — the Selected-scenario card
+// =============================================================================
+// Shows the selected tile's config and commits it from the CardFoot; Activate is withheld (body says why) while the
+// active profile owns the radio. The body folds on a `0fr -> 1fr` grid-row morph, closed by default.
+// =============================================================================
+
 "use client";
 
 import { useId, useState } from "react";
@@ -25,13 +32,6 @@ import {
 import { cn } from "@/lib/utils";
 import { BADGE_GLYPH_SIZE } from "../shapes";
 import type { Scenario } from "./scenario-item";
-
-// =============================================================================
-// ActiveConfigCard — the Selected-scenario card
-// =============================================================================
-// Shows the selected tile's config and commits it from the CardFoot; Activate is withheld (body says why) while the
-// active profile owns the radio. The body folds on a `0fr -> 1fr` grid-row morph, closed by default.
-// =============================================================================
 
 /** Glance metric pill: key left, value right, no dividers. */
 const ROW =
@@ -89,7 +89,7 @@ export const ActiveConfigCard = ({
           className="px-6"
           liveStatus={false}
           aria-hidden="true"
-          actions={<Skeleton className="h-[2.625rem] w-32 rounded-pill" />}
+          actions={<Skeleton className="h-10 pointer-coarse:h-11 w-32 rounded-pill" />}
         />
       </Card>
     );

@@ -1,6 +1,6 @@
 # Connection Watchdog
 
-> **Applies to:** RM520N-GL (SDX65) · verified 2026-10-11 (backend sections; serial `61368cd2`)
+> **Applies to:** RM520N-GL (SDX65) · verified 2026-10-11 (backend sections; serial `<rm520n-unit>`)
 > **RG501Q-EU (SDX55):** unverified — see [`platform-matrix.md`](./platform-matrix.md)
 
 The Connection Watchdog (`qmanager_watchcat`) is a self-healing daemon that watches the modem's internet reachability and, when the link stays down, climbs a four-step recovery ladder from the gentlest fix (re-register to the network) to the most disruptive (reboot the device). It never pings on its own — it is a pure *state machine* that reads the verdict already produced by the ping daemon (`qmanager_ping`) and decides what to do about it. Its headline capability is **Tier-3 SIM failover**: on a dual-SIM RM520N-GL it can swap to the backup SIM slot when the primary carrier goes dark, ride on it, and later revert. This document describes the watchdog exactly as it ships on the RM520N-GL.
@@ -85,7 +85,7 @@ When the cooldown timer expires, `finish_cooldown` re-reads the ping cache throu
 
 The recovery flag is removed exactly once, after the decision, on every path.
 
-Proved on RM520N-GL `61368cd2` (`/tmp` drivers): a stale-exhausted cooldown returns `monitor` / tier 0 (the previous build escalated to Tier 2).
+Proved on RM520N-GL `<rm520n-unit>` (`/tmp` drivers): a stale-exhausted cooldown returns `monitor` / tier 0 (the previous build escalated to Tier 2).
 
 ---
 
@@ -98,6 +98,8 @@ Deregisters from the carrier, then triggers automatic re-registration. The gentl
 ### Tier 2 — Restart Modem Radio (`AT+CFUN=0` → `AT+CFUN=1`)
 
 Turns the radio off (airplane mode) and back on. `CFUN` is the modem's "functionality" control — `0` is minimum-functionality (radio off), `1` is full. After bringing the radio back, the watchdog waits for the modem to answer AT commands again (`wait_for_modem`, up to 60s).
+
+If the modem does not answer AT when Tier 2 starts (Tier 1's `AT+COPS` can leave the broker resyncing the channel), it waits for it first (about a minute at most). Right before `AT+CFUN=0` it then checks again: a tower lock skips the tier as before, and a maintenance lock or a recovered link skips the toggle and goes to cooldown. Entering LOCKED removes the recovery flag when it holds the watchdog's own PID, so a lock that cuts a cooldown short no longer leaves it behind. `wait_for_modem` counts uptime and caps each probe with `QCMD_WAIT_MS=5000`, so a stuck broker cannot stretch it past the state file's 600 s freshness window.
 
 > ⚠️ WARNING: Tier 2 is **skipped when a tower lock is active** (`/etc/qmanager/tower_lock.json` has LTE or NR-SA locking enabled). Cycling the radio would drop the locked cells you deliberately pinned, so the watchdog refuses to and escalates instead. It's also skipped while a long-running AT command holds the modem.
 
@@ -142,9 +144,9 @@ The last resort: a full device reboot, guarded by a **token bucket**.
 
 - `count_recent_reboots` counts only the watchdog's own rows (`<epoch>|reboot|tier4_escalation`, numeric epoch) in `/usrdata/qmanager/crash.log`; user and scheduled reboots never count. With a sane clock (`_qm_clock_sane` from `schedule_timer.sh`, year >= 2025) it is a rolling hour. Before NITZ/NTP sets the clock (the device boots at 1970) the hour cannot be evaluated, so it counts the clockless Tier-4 rows (epoch < 1735689600) written since the last real-dated row of any kind — before 2026-11 every real-dated row passed the 1970 window, so the first Tier-4 attempt of a long outage hit the cap and self-disabled (dr-dolomite/QManager#34). `wd_ledger_tick` recounts once a minute (uptime-paced) so `reboots_this_hour` decays. Known edge, same as RM551E: an outage whose first Tier-4 reboot happened on a set clock leaves a real-dated row that starts the clockless run instead of counting, so a clockless outage can take cap + 1 reboots before the watchdog disables itself. `main()` calls `qm_crash_log_prepare` just before it, so a device coming from an older build has its legacy `/etc/qmanager/crash.log` merged in first and the budget still sees the reboots logged there.
 - If that count is already at `max_reboots_per_hour`, the watchdog **does not reboot**. Instead it sets `enabled=0` in config, touches `/tmp/qmanager_watchcat_disabled`, and exits — a reboot loop is worse than a down link, so it stops itself and surfaces an auto-disabled banner in the UI.
-- Otherwise it appends a timestamped line to `crash.log` (format `<epoch>|reboot|tier4_escalation`, trimmed to the last 20 entries), records the recovery, flushes state, and reboots after a 1s grace.
+- Otherwise it appends a timestamped line to `crash.log` (format `<epoch>|reboot|tier4_escalation`, trimmed to the last 20 entries), records the recovery, flushes state, and calls `run_reboot` in the foreground. Shutdown then stops the daemon. If `run_reboot` fails, or the device is still up `TIER4_REBOOT_WAIT` (90 s) later, it logs "Reboot failed" and returns to MONITOR; the crash.log row stays, so the failed attempt counts toward the cap.
 
-> ℹ️ NOTE: The reboot is issued through `run_reboot` after the state file is flushed. The watchdog runs *on* the modem, so this is the deferred pattern the platform requires — state is written before the device goes down, never mid-request.
+> ⚠️ WARNING: Never start the reboot in the background and then exit. `/sbin/reboot` is `systemctl`, and the unit's default `KillMode=control-group` kills a leftover background job when the main process exits, so the reboot never runs and `Restart=on-failure` leaves the watchdog off. Builds up to v0.1.19 did this (field report on v0.1.18; reproduced with a transient unit on a bench RM520N-GL in 2026-12).
 
 ---
 
@@ -531,7 +533,7 @@ Detection pairs with the **Ladder**, not with Activity. The Ladder's height is f
 - **The tier-4 confirm `AlertDialog` opens only from the Ladder foot**, when the save newly grants reboot authority (`grantsRebootAuthority`: draft master and tier 4 both on, and they were not both on when saved). It keys on the master too, because a stock device ships tier 4 armed under a master that is off.
 - Status: clean, dirty (`watchdog.save.dirty`), or blocked (`watchdog.save.blockedIn`, naming the card's offending fields joined with `Intl.ListFormat`). Clicking a blocked Save focuses and reveals the first offending control. Discard (ghost) is always rendered, disabled when clean or saving. Each save fires one `toast.success` / `toast.error`, with the failure reason from the call's returned result.
   > ⚠️ `SaveButton` swallows the click while `blockedReason` is set, so the jump to the blocked field runs from an `onClickCapture` on a `contents` wrapper span. An `onClick` on `SaveButton` never fires in that state.
-  > ⚠️ Do not restore a page-level `save-bar.tsx` (deleted 2026-10-06) or a single apply spanning both cards (retired 2026-10-11). The Card-Foot Apply Rule in `DESIGN.md` forbids the first; the second made one card's Save commit fields on the other.
+  > ⚠️ Do not restore a page-level `save-bar.tsx` (deleted 2026-10-06) or a single apply spanning both cards (retired 2026-10-11). The Card-Foot Apply Rule in `../../../../docs/product/DESIGN.md` forbids the first; the second made one card's Save commit fields on the other.
 
 **Backup-slot save gating:** tier 3 armed without a slot **blocks the Ladder's save** — the frontend guard that keeps you out of the misconfig-stops-ladder state described above. The form validation mirrors the CGI ranges exactly, and its messages are i18n keys the rendering component translates.
 

@@ -51,7 +51,7 @@ byte-for-byte across two files within a day of being written.
 
 | Constant | Why it is the way it is |
 | --- | --- |
-| `FIELD_HEIGHT` | The 42px field and action height, used only by the `SKELETON` placeholders. The live fields take their height from `fieldVariants` and the actions from `size="action"`, so this constant mirrors the primitives rather than sizing anything. |
+| `FIELD_HEIGHT` | The 40px (44px coarse) field and action height, used only by the `SKELETON` placeholders. The live fields take their height from `fieldVariants` and the actions from `size="action"`, so this constant mirrors the primitives rather than sizing anything. |
 | `CARD_SHELL` | The shadow is `!`-marked because `twMerge` reads an arbitrary shadow value as a colour, so name-sort would otherwise decide against `card.tsx`'s own `shadow-sm`. |
 | `TILE.ROOT` | 104px **pinned**, never `min-h`. A floor cannot be a mirror — the skeleton wears `ROOT` itself so the two cannot drift. |
 | `CARD_GRID` | `*:h-full *:*:data-[slot=card]:h-full` — the second step is what lets the height lock reach **through** each card's motion wrapper. Drop it and the Symmetric-Pair lock dies silently. |
@@ -71,6 +71,10 @@ was already in this module while the thing it mirrored was not. A constant with 
 consumer today is still the contract its skeleton must import.
 
 ---
+
+### Measuring a stretched card
+
+Cards in a stretched grid report the row's max height, so measure `[data-slot=card-content]`, not the card. A skeleton group with `min-h-0 flex-1` stretches and can look right while 50px short.
 
 ## Invariants
 
@@ -331,5 +335,5 @@ Subtrees: `page`, `band`, `preferences`, `reboot`, `known_sims`. The `ssh` and
   Casing in content does not translate: the product's one caps eyebrow leaf
   (`cellular.json` `"IN FORCE NOW"`) had Italian mirroring the shout while both
   Chinese packs silently normalised it.
-- **No `·` glue character** between short facts — DESIGN.md's No-Dot-Separator Rule.
+- **No `·` glue character** between short facts — `../../../../docs/product/DESIGN.md`'s No-Dot-Separator Rule.
   This surface shipped one and had to take it back out of five packs.

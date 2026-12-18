@@ -16,7 +16,7 @@ VERSION_FILE = (
     "Firmware Version: RM520NGLAAR01A08M4G\n"
 )
 
-CMDLINE = "console=ttyMSM0,115200n8 androidboot.serialno=61368cd2 androidboot.baseband=msm ro"
+CMDLINE = "console=ttyMSM0,115200n8 androidboot.serialno=0000a0a0 androidboot.baseband=msm ro"
 
 
 def test_parse_project_name_strips_all_whitespace():
@@ -28,7 +28,7 @@ def test_parse_project_name_absent_yields_empty():
 
 
 def test_parse_serialno():
-    assert parse_serialno(CMDLINE) == "61368cd2"
+    assert parse_serialno(CMDLINE) == "0000a0a0"
 
 
 def test_parse_serialno_absent_yields_empty():
@@ -75,7 +75,7 @@ def test_read_device_info_reads_both_identity_sources():
     )
     info = read_device_info(t)
     assert info.project_name == "RM520N-GL"
-    assert info.serial == "61368cd2"
+    assert info.serial == "0000a0a0"
     assert info.tier is Tier.SUPPORTED
     assert "RM520NGLAAR01A08M4G" in info.firmware_raw
     assert info.identity_read_ok is True
@@ -94,7 +94,7 @@ def test_read_device_info_marks_identity_read_ok_false_when_the_exec_fails():
     info = read_device_info(t)
     assert info.project_name == ""
     assert info.tier is Tier.UNKNOWN
-    assert info.serial == "61368cd2"
+    assert info.serial == "0000a0a0"
     assert info.identity_read_ok is False
 
 

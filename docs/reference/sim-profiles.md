@@ -988,7 +988,7 @@ The hero ↔ `NoActiveProfile` swap also cross-fades now, via
 `<AnimatePresence mode="wait" initial={false}>` on `DUR.quick` (360 ms) and
 `EASE_STANDARD` from `lib/motion.ts`, following the
 `components/local-network/ip-passthrough/ip-passthrough-card.tsx:295–372`
-precedent. Against DESIGN.md's Enter-Only Rule: that rule governs **conditions**
+precedent. Against `../../../../docs/product/DESIGN.md`'s Enter-Only Rule: that rule governs **conditions**
 and **navigation**, where something leaving means the condition cleared. This is
 neither — the hero is a permanent anchor **slot** that always renders one of its
 full states, and `mode="wait"` requires an exit by construction (without one the
@@ -1079,7 +1079,7 @@ Two details on that card that are load-bearing rather than cosmetic:
   already makes between `rc=3` (deregistered → error) and `rc=5` (attached but
   unconfirmed → warning): ambiguity is warning, confirmed failure is destructive.
 - **Glyph is `cloud_off`**, deliberately unlike `NoActiveProfile`'s
-  `sim_card_alert`. The two share this slot, and per DESIGN.md's status-chip
+  `sim_card_alert`. The two share this slot, and per `../../../../docs/product/DESIGN.md`'s status-chip
   reasoning the glyph is the only channel separating them for a deuteranopic
   user.
 
@@ -1131,7 +1131,7 @@ not, and nothing here does that.
 
 > ⚠️ WARNING: **`ActiveProfileUnavailable` used to hand-write `bg-warning
 > text-warning-foreground` inline** — a tone keyed onto a class string, which
-> `CLAUDE.md` and `DESIGN.md` ban by name. `HERO_DISC_TONE` gained an **`error`**
+> `CLAUDE.md` and `../../../../docs/product/DESIGN.md` ban by name. `HERO_DISC_TONE` gained an **`error`**
 > member holding those same two classes, and `"error"` is in the map's key union,
 > so a future state without a fill fails the build instead of shipping untinted.
 > `error` and `empty` therefore differ **only** in fill, which is exactly why
@@ -1630,7 +1630,7 @@ that the wizard is untouched, and the cause of the collision is the host's new
 fill. Only decoration is dropped — the Card's `gap-6`/`py-6` layout and its
 `bg-surface-container` sections still need their step above the panel.
 
-A known consequence is recorded in DESIGN.md's Migration Deltas table: a
+A known consequence is recorded in [DESIGN.md](../../../../docs/product/DESIGN.md)'s Migration Deltas table: a
 `SelectContent`/`PopoverContent` opened from inside a dialog now lands on the
 same tonal step as the panel behind it, since `--surface`, `--card` and
 `--popover` are one value. Their own border and shadow still separate them; give

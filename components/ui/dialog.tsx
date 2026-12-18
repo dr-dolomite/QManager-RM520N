@@ -1,3 +1,5 @@
+// Dialog primitive (Radix): modal overlay and content.
+
 "use client"
 
 import * as React from "react"
@@ -39,10 +41,8 @@ function DialogOverlay({
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        // Same clock as the content below, in both directions: the scrim and the
-        // dialog are one object leaving together. Carrying no duration at all is
-        // what let the scrim exit on tw-animate's off-scale 150ms default while
-        // the content took 800ms — the page looked live 650ms before it was.
+        // Same clock as the content, both directions: the scrim and the dialog leave together
+        // (a duration-less scrim exited on tw-animate's off-scale 150ms default).
         "fixed inset-0 z-50 bg-black/50 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:duration-[var(--duration-emphasized)] data-[state=open]:ease-emphasized data-[state=closed]:duration-[var(--duration-quick)] data-[state=closed]:ease-standard",
         className
       )}
@@ -65,15 +65,10 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          // The exit duration is an INPUT-LATENCY BUDGET, not a taste call, and
-          // that is why it is state-qualified rather than shared with the
-          // entrance. Radix sets `pointer-events: none` on <body> for as long as
-          // a modal layer is mounted, and `<Presence>` holds this node mounted
-          // until `animationend` fires on it — so the whole page stays
-          // click-dead for exactly this duration after the user closes. At the
-          // unqualified `emphasized` this once carried, that was 800ms of dead
-          // clicks behind an already-invisible dialog. Keep exits on `quick`.
-          "card-sheen fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg bg-surface p-6 shadow-lg data-[state=open]:duration-[var(--duration-emphasized)] data-[state=open]:ease-emphasized data-[state=closed]:duration-[var(--duration-quick)] data-[state=closed]:ease-standard outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg",
+          // The exit duration is an input-latency budget: Radix sets `pointer-events: none` on
+          // <body> while a modal layer is mounted and `<Presence>` holds this node until
+          // `animationend`, so the page is click-dead for that long. Keep exits on `quick`.
+          "card-sheen fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-card bg-surface p-6 shadow-lg data-[state=open]:duration-[var(--duration-emphasized)] data-[state=open]:ease-emphasized data-[state=closed]:duration-[var(--duration-quick)] data-[state=closed]:ease-standard outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg",
           className
         )}
         {...props}

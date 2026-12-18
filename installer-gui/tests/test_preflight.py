@@ -10,7 +10,7 @@ from qmanager_installer.core.preflight import (
 from qmanager_installer.core.transport.base import Result
 
 VERSION_FILE = "Project Name: RM520N-GL\nFirmware Version: RM520NGLAAR01A08M4G\n"
-CMDLINE = "androidboot.serialno=61368cd2 ro"
+CMDLINE = "androidboot.serialno=0000a0a0 ro"
 
 PAYLOAD = Payload(tarball=None, sha256="a" * 64, version="v0.1.14")
 

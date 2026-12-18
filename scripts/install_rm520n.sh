@@ -1,30 +1,13 @@
 #!/bin/bash
-# =============================================================================
-# QManager Installation Script — RM520N-GL
-# =============================================================================
-# Installs QManager frontend and backend onto the RM520N-GL modem,
-# replacing SimpleAdmin as the web management interface.
+# install_rm520n.sh: installs QManager (frontend and backend) onto the RM520N-GL modem.
 #
-# Expected archive layout (tar.gz extracted to /tmp/qmanager_install/):
-#   out/                    — Next.js static export (frontend)
-#   scripts/                — Backend shell scripts
-#     etc/systemd/system/   — Systemd unit files
-#     etc/sudoers.d/        — Sudoers rules
-#     etc/qmanager/         — Config files
-#     usr/bin/              — Daemons and utilities
-#     usr/lib/qmanager/     — Shared shell libraries
-#     www/cgi-bin/          — CGI API endpoints
-#     usrdata/qmanager/     — lighttpd config
-#   dependencies/           — Bundled binaries and packages
-#     qmanager_atd          — ARM binary (AT/SMS/QMI broker; qcmd and qsms link to it)
-#     jq.ipk                — JSON processor (Entware package)
-#     dropbear_*.ipk        — SSH server (Entware package)
-#   install_rm520n.sh       — This script
+# Archive layout (tar.gz extracted to /tmp/qmanager_install/):
+#   out/               Next.js static export (frontend)
+#   scripts/           backend shell scripts, mirroring the device filesystem
+#   dependencies/      bundled binaries and Entware packages (qmanager_atd, jq.ipk, dropbear_*.ipk)
+#   install_rm520n.sh  this script
 #
-# Usage:
-#   1. Transfer qmanager.tar.gz to /tmp/ on the device
-#   2. cd /tmp && tar xzf qmanager.tar.gz
-#   3. cd /tmp/qmanager_install && bash install_rm520n.sh
+# Usage: cd /tmp/qmanager_install && bash install_rm520n.sh
 #
 # Flags:
 #   --frontend-only    Only install frontend files
@@ -35,21 +18,15 @@
 #   --no-reboot        Don't reboot after installation
 #   --force            Skip modem firmware detection in preflight
 #   --help             Show this help
-#
-# =============================================================================
 
 set -e
 
-# --- Configuration -----------------------------------------------------------
 
-# Placeholder — overwritten by build.sh at package time. Running this script
-# straight from a git checkout (not a built release tarball) stamps this
-# placeholder as the installed version, so a dev box will perpetually see
-# "update available" against any real release. Not a bug — just don't chase it.
+# Placeholder, overwritten by build.sh at package time. Run from a git checkout it stamps this
+# placeholder as the installed version, so a dev box always sees "update available".
 VERSION="v0.1.5"
 INSTALL_DIR="$(cd "$(dirname "$0")" && pwd)"
 
-# Destinations
 QMANAGER_ROOT="/usrdata/qmanager"
 WWW_ROOT="/usrdata/qmanager/www"
 CGI_DIR="/usrdata/qmanager/www/cgi-bin/quecmanager"
@@ -60,8 +37,8 @@ WANTS_DIR="/lib/systemd/system/multi-user.target.wants"
 TIMERS_WANTS_DIR="/lib/systemd/system/timers.target.wants"
 TAILSCALE_DIR="/usrdata/tailscale"
 
-# Detect Entware vs system sudo (called as function — must re-evaluate
-# after install_dependencies installs sudo on a fresh modem)
+# Detect Entware vs system sudo. A function because it must re-evaluate after
+# install_dependencies installs sudo on a fresh modem.
 detect_sudo() {
     if [ -f /opt/etc/sudoers ]; then
         SUDOERS_DIR="/opt/etc/sudoers.d"
@@ -79,33 +56,26 @@ detect_sudo() {
 }
 detect_sudo
 CONF_DIR="/etc/qmanager"
-# Root-only store for alert secrets (Discord bot token, Gmail app password,
-# msmtprc). Deliberately a SIBLING of $CONF_DIR, not a subdirectory: www-data
-# owns $CONF_DIR, so it could rename any subdirectory of it out of the way.
+# Root-only store for alert secrets (Discord token, Gmail app password, msmtprc). A SIBLING of
+# $CONF_DIR, not inside it: www-data owns $CONF_DIR and could rename any subdirectory away.
 # See migrate_alert_secrets().
 SECRETS_DIR="/etc/qmanager-secrets"
 CERT_DIR="/usrdata/qmanager/certs"
 SESSION_DIR="/tmp/qmanager_sessions"
-# Timestamped auth.json snapshots (the QManager login password), one per
-# install/OTA run, newest 5 kept. Deliberately a SIBLING of $CONF_DIR for the
-# same reason as $SECRETS_DIR above and /etc/qmanager.env: www-data owns
-# $CONF_DIR, and unlink/rename permission comes from the PARENT directory, so
-# nothing inside it can be protected from www-data no matter its own owner or
-# mode — and qmanager_setup:177 chowns the whole tree to www-data on every
-# boot anyway. This lived at /etc/qmanager/backups until F22. See
-# migrate_backup_location().
+# Timestamped auth.json snapshots, one per install/OTA run, newest 5 kept. A SIBLING of $CONF_DIR
+# like $SECRETS_DIR: unlink and rename permission come from the parent directory, and
+# qmanager_setup chowns the whole $CONF_DIR tree to www-data on every boot.
+# See migrate_backup_location().
 BACKUP_DIR="/etc/qmanager-backups"
 LIGHTTPD_CONF="/usrdata/qmanager/lighttpd.conf"
 
-# Source directories (relative to INSTALL_DIR)
 SRC_FRONTEND="$INSTALL_DIR/out"
 SRC_SCRIPTS="$INSTALL_DIR/scripts"
 SRC_DEPS="$INSTALL_DIR/dependencies"
 
-# Entware opkg path
 OPKG="/opt/bin/opkg"
 
-# Optional packages (not bundled — installed from Entware if available)
+# Optional packages (not bundled: installed from Entware if available)
 OPTIONAL_PACKAGES="msmtp"
 
 # Two-phase version write: written at preflight, finalized at the end
@@ -128,11 +98,9 @@ UCI_GATED_SERVICES="qmanager-watchcat qmanager-tower-failover qmanager-discord q
 # Conflict packages that must be removed before installing
 CONFLICT_PACKAGES="socat socat-at-bridge"
 
-# Full IANA tzdata (RM520N-GL's vendor /usr/share/zoneinfo ships empty) —
-# see ensure_zoneinfo_packages()
+# Full IANA tzdata; the vendor /usr/share/zoneinfo ships empty. See ensure_zoneinfo_packages().
 ZONEINFO_PACKAGE="zoneinfo-all"
 
-# --- Colors & Icons ----------------------------------------------------------
 
 if [ -t 1 ]; then
     RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'
@@ -142,7 +110,6 @@ else
 fi
 ICO_OK='✓'; ICO_WARN='⚠'; ICO_ERR='✗'; ICO_STEP='▶'
 
-# --- Logging -----------------------------------------------------------------
 
 log_init() {
     : > "$LOG_FILE"
@@ -173,30 +140,17 @@ die() {
     exit 1
 }
 
-# --- qm_timeout: portable `timeout` wrapper (BusyBox 1.29 vs 1.31 straddle) --
-# LOCAL COPY of qm_timeout() from scripts/usr/lib/qmanager/platform.sh. This
-# script needs its own copy rather than sourcing the lib: LIB_DIR points at
-# the DEPLOYED path (/usr/lib/qmanager), which doesn't exist yet this early
-# in a fresh install, and `--frontend-only` (DO_BACKEND=0) never deploys libs
-# at all while still running the AT/service verification code below that
-# needs a portable timeout. Keep this block byte-for-byte logically
-# identical to platform.sh's qm_timeout — a change to the BusyBox-version
-# rationale, the 143->124 remap, or the fail-open bound belongs in BOTH
-# places. See platform.sh for the full rationale; only the set -e-specific
-# notes below are unique to this copy.
+# Local copy of qm_timeout() from usr/lib/qmanager/platform.sh. The installer cannot source the
+# lib: LIB_DIR is the deployed path, absent early in a fresh install, and --frontend-only never
+# deploys libs but still runs code that needs a portable timeout. Keep both copies logically
+# identical; platform.sh has the full rationale.
 #
-# BusyBox changed `timeout`'s CLI in 1.30: SECS went from an option
-# (`-t SECS`) to a positional first argument, and `-t` was dropped.
-# RG501Q-EU (v1.29.3) and RM520N-GL (v1.31.1) straddle that change, so no
-# single literal invocation works on both. `command -v timeout` cannot tell
-# the two apart (BusyBox always provides the applet) — detect by BEHAVIOUR
-# instead: run `timeout 1 true` once and check for exit 127.
+# BusyBox 1.30 changed `timeout` from `-t SECS` to a positional SECS. RG501Q-EU (1.29.3) and
+# RM520N-GL (1.31.1) straddle that, and `command -v` cannot tell them apart, so detect by
+# behaviour: run `timeout 1 true` and check for exit 127.
 #
-# Every probe/dispatch below uses "cmd || rc=$?" rather than a bare
-# "cmd; rc=$?" — this script runs under `set -e` (see top of file), and a
-# bare statement's non-zero exit outside an if/while/&&/|| test aborts the
-# WHOLE INSTALL, including on the very probe that exists to detect a
-# non-zero exit on purpose.
+# Probes use `cmd || rc=$?`, not `cmd; rc=$?`: under `set -e` a bare non-zero exit would abort
+# the whole install, even on the probe that exists to detect it.
 _QM_TIMEOUT_BIN=""
 _QM_TIMEOUT_FORM=""   # "positional" (coreutils/BusyBox >=1.30) or "legacy" (-t, BusyBox <1.30)
 
@@ -222,11 +176,9 @@ if [ -z "$_QM_TIMEOUT_BIN" ] && [ -x /usr/bin/timeout ]; then
 fi
 unset _qm_probe_rc
 
-# qm_timeout SECS COMMAND [ARGS...] — callers always write the coreutils
-# (positional) form; dispatches to whichever CLI shape was detected above,
-# and remaps a BusyBox SIGTERM-relay (143) to the documented 124 contract.
-# See platform.sh's qm_timeout for why the remap is scoped to this function
-# only, not a global "143 means timeout" rule.
+# qm_timeout SECS COMMAND [ARGS...]: callers use the coreutils (positional) form. Dispatches to
+# the detected CLI shape and remaps a BusyBox SIGTERM relay (143) to 124. The remap is scoped
+# to this function; see platform.sh.
 qm_timeout() {
     local secs="$1"
     shift
@@ -238,12 +190,8 @@ qm_timeout() {
     elif [ -n "$_QM_TIMEOUT_BIN" ] && [ "$_QM_TIMEOUT_FORM" = "legacy" ]; then
         "$_QM_TIMEOUT_BIN" -t "$secs" "$@" || rc=$?
     else
-        # Fail open, but never unbounded: neither probe found a usable
-        # `timeout` (should not happen on either target device). Bound the
-        # command manually rather than exec'ing it with no limit at all —
-        # an unbounded call inside this `set -e` installer would hang the
-        # whole install, which is the exact hazard `timeout` exists to
-        # prevent.
+        # Fail open but bounded: no usable `timeout` was found (should not happen on either
+        # device). An unbounded call under `set -e` would hang the install.
         "$@" &
         cmd_pid=$!
         waited=0
@@ -270,8 +218,8 @@ qm_timeout() {
 
 TOTAL_STEPS=9; CURRENT_STEP=0
 
-# step() writes the step header used by qmanager_update to track progress —
-# the exact "=== Step N/M: <label> ===" format is the tail-target pattern.
+# step() writes the header qmanager_update tracks; the exact "=== Step N/M: <label> ===" format
+# is its tail pattern.
 step() {
     CURRENT_STEP=$(( CURRENT_STEP + 1 ))
     local label="$1"
@@ -282,7 +230,6 @@ step() {
 
 count_files() { find "$1" -type f 2>/dev/null | wc -l | tr -d ' '; }
 
-# --- Atomic File Install Helpers ---------------------------------------------
 
 # install_file <src> <dst> <mode>
 # Copies src to dst atomically (temp + mv). Strips CRLF for non-ELF files.
@@ -323,9 +270,8 @@ install_tree() {
     rm -rf "$dst"
     mkdir -p "$dst"
     cp -r "$src"/. "$dst/"
-    # Strip CRLF first — the .cr-rewrite + mv pattern below replaces files
-    # with new ones whose mode comes from umask (typically 644). Apply final
-    # modes AFTER stripping so the executable bit can't be silently wiped.
+    # Strip CRLF first: the rewrite + mv replaces files with new ones whose mode comes from
+    # umask. Set final modes afterwards so the executable bit is not wiped.
     find "$dst" -type f -not -name "*.sh" | while IFS= read -r f; do
         if ! head -c 4 "$f" 2>/dev/null | grep -q $'\x7fELF'; then
             tr -d '\r' < "$f" > "${f}.cr" && mv "${f}.cr" "$f" 2>/dev/null || true
@@ -334,22 +280,17 @@ install_tree() {
     find "$dst" -name "*.sh" | while IFS= read -r f; do
         tr -d '\r' < "$f" > "${f}.cr" && mv "${f}.cr" "$f" 2>/dev/null || true
     done
-    # Final mode pass — must be last to survive the CRLF rewrites above.
+    # Final mode pass; must be last to survive the CRLF rewrites.
     find "$dst" -name "*.sh" -exec chmod 755 {} \;
     find "$dst" -not -name "*.sh" -type f -exec chmod 644 {} \;
 }
 
-# --- Two-phase Version Write -------------------------------------------------
 
 mark_version_pending() {
-    # SECURITY: pin the mode, don't just ensure existence. This is the FIRST
-    # thing that creates $CONF_DIR, and a bare `mkdir -p` honours the ambient
-    # umask and is a silent no-op on an already-existing directory — which is
-    # how 0777 reached fielded devices and then survived every OTA. `install -d`
-    # re-applies the mode on EVERY run, so one OTA self-heals a drifted device.
-    # Owner is deliberately NOT set here: www-data is created later, in
-    # install_dependencies(). install_backend() pins owner+mode together once
-    # the user exists. See the SECURITY note there for why the mode matters.
+    # SECURITY: pin the mode. This is the first step that creates $CONF_DIR, and a bare `mkdir -p`
+    # honours the ambient umask and does nothing on an existing directory, which is how 0777
+    # reached fielded devices. `install -d` re-applies the mode every run, so an OTA self-heals.
+    # The owner is set later by install_backend(), once www-data exists (install_dependencies()).
     install -d -m 0755 "$CONF_DIR"
     printf '%s\n' "$VERSION" > "$VERSION_PENDING"
     _log_raw "Version $VERSION marked as pending"
@@ -357,9 +298,8 @@ mark_version_pending() {
 
 finalize_version() {
     if [ -f "$VERSION_PENDING" ]; then
-        # Runs after services are already back up (see main()'s ordering) —
-        # a failed rename here must not abort the reboot over a stale VERSION
-        # marker, so warn and continue rather than die().
+        # Runs after services are back up (see main()), so a failed rename warns instead of
+        # aborting the reboot over a stale VERSION marker.
         if mv "$VERSION_PENDING" "$CONF_DIR/VERSION"; then
             _log_raw "Version $VERSION finalized"
         else
@@ -368,11 +308,8 @@ finalize_version() {
     fi
 }
 
-# --- Download Helper ---------------------------------------------------------
-#
-# curl/wget auto-detection — mirrors scripts/usr/lib/qmanager/downloader.sh.
-# Inlined because the installer runs before that library is on disk. curl is
-# preferred; wget is a first-class fallback so curl need not be force-installed.
+# curl/wget auto-detection, mirroring usr/lib/qmanager/downloader.sh, which is not on disk yet
+# when the installer runs. curl is preferred; wget is a first-class fallback.
 
 _DL_TOOL=""
 
@@ -389,12 +326,9 @@ dl_resolve() {
     [ "$_DL_TOOL" != "none" ]
 }
 
-# dl_get <url> <dest> [max_time_secs] — download url to dest; dest is removed
-# on failure so a partial file or an HTTP error page is never left behind as
-# a "success". The optional 3rd arg bounds the transfer (curl --max-time /
-# wget -T) for callers where a hung connection must not stall indefinitely;
-# omitted, curl keeps its prior unbounded behavior and wget keeps its 60s
-# default, so existing 2-arg call sites are unaffected.
+# dl_get <url> <dest> [max_time_secs]: removes dest on failure, so a partial file or HTTP error
+# page never counts as success. The optional bound (curl --max-time / wget -T) is for callers
+# that must not hang; without it curl is unbounded and wget uses its 60s default.
 dl_get() {
     local url="$1" dest="$2" max_time="${3:-}" rc
     dl_resolve || return 1
@@ -413,7 +347,7 @@ dl_get() {
     return "$rc"
 }
 
-# sha256_ok <file> <expected_hex> — 0 only if sha256sum exists and matches.
+# sha256_ok <file> <expected_hex>: 0 only if sha256sum exists and matches.
 sha256_ok() {
     local actual
     command -v sha256sum >/dev/null 2>&1 || return 1
@@ -421,7 +355,7 @@ sha256_ok() {
     [ -n "$actual" ] && [ "$actual" = "$2" ]
 }
 
-# dl_get_pinned <url> <dest> <sha256> [max_time] — dl_get, then remove dest
+# dl_get_pinned <url> <dest> <sha256> [max_time]: dl_get, then remove dest
 # and fail unless its SHA-256 matches. Used for fixed-version third-party files.
 dl_get_pinned() {
     dl_get "$1" "$2" "${4:-}" || return 1
@@ -433,7 +367,6 @@ dl_get_pinned() {
     return 0
 }
 
-# --- Pre-flight Checks -------------------------------------------------------
 
 preflight() {
     step "Running pre-flight checks"
@@ -442,11 +375,9 @@ preflight() {
         die "This script must be run as root"
     fi
 
-    # A downloader is required for fetching Entware, GitHub releases, etc.
-    # curl is preferred; wget is accepted as a first-class fallback so curl no
-    # longer has to be force-installed. The downloads themselves are the real
-    # TLS test — here we only confirm a tool exists and warn (never abort) if
-    # HTTPS looks unreachable with the selected tool.
+    # A downloader is required (Entware, GitHub releases). curl is preferred, wget accepted. The
+    # downloads are the real TLS test; here we only confirm a tool exists and warn if HTTPS
+    # looks unreachable.
     if ! dl_resolve; then
         die "No downloader found. Install 'curl' or 'wget' and re-run."
     fi
@@ -479,10 +410,8 @@ preflight() {
                     info "Detected: RM520N-GL ($ver)"
                     ;;
                 RG501Q*)
-                    # Community tier — see qm_hw_tier() in hw_profile.sh. Info
-                    # only, deliberately no prompt: this arm exists so the
-                    # RG501Q stops falling through to the `*` arm's
-                    # "unrecognized device / proceed anyway?" question.
+                    # Community tier (see qm_hw_tier() in hw_profile.sh). Info only, no prompt, so the
+                    # RG501Q does not fall through to the `*` arm's "proceed anyway?" question.
                     info "Detected: RG501Q-EU ($ver) — community-supported model"
                     ;;
                 "")
@@ -495,21 +424,16 @@ preflight() {
                     printf "\n  This installer targets RM520N-GL devices. Your device may not be compatible.\n"
                     printf "  Do you want to proceed anyway? [y/N] "
 
-                    # Prefer /dev/tty so the prompt still works when stdin is
-                    # piped (curl|bash, adb shell without -t, etc.). Use a
-                    # redirect probe (not [ -r ]) — /dev/tty always has read
-                    # permissions but returns ENXIO on open when there is no
-                    # controlling terminal (systemd service, OTA worker, etc.).
+                    # Prefer /dev/tty so the prompt works with piped stdin. Probe by opening it, not
+                    # [ -r ]: it is always readable but fails with ENXIO without a terminal.
                     local answer=""
                     if { true </dev/tty; } 2>/dev/null; then
                         read -r answer </dev/tty || answer=""
                     elif [ -t 0 ]; then
                         read -r answer || answer=""
                     fi
-                    # No terminal available (OTA update, curl|bash, headless ADB):
-                    # auto-proceed with a warning rather than aborting. The old
-                    # qmanager_update worker (pre-v0.1.8) does not pass --force, so
-                    # dying here silently breaks OTA upgrades on variant devices.
+                    # No terminal (OTA, curl|bash, headless ADB): proceed with a warning. Workers older
+                    # than v0.1.8 do not pass --force, so dying here would break OTA on variant devices.
                     if [ -z "$answer" ]; then
                         printf "\n"
                         warn "No terminal available — proceeding non-interactively. Use --force to suppress this check."
@@ -526,13 +450,11 @@ preflight() {
         fi
     fi
 
-    # Remount root filesystem read-write if needed
     if ! touch /usr/.qm_rw_test 2>/dev/null; then
         mount -o remount,rw / 2>/dev/null || die "Could not remount / read-write"
     fi
     rm -f /usr/.qm_rw_test
 
-    # Check source directories exist
     if [ "$DO_FRONTEND" = "1" ] && [ ! -d "$SRC_FRONTEND" ]; then
         die "Frontend source not found at $SRC_FRONTEND"
     fi
@@ -540,9 +462,8 @@ preflight() {
         die "Backend scripts not found at $SRC_SCRIPTS"
     fi
 
-    # The shipped sudoers drop-in must parse BEFORE anything is stopped or
-    # installed: new helpers paired with the old (broader) grants is worse than
-    # an early abort. The late check in install_backend stays as a second guard.
+    # The shipped sudoers drop-in must parse BEFORE anything is stopped or installed: new helpers
+    # with the old, broader grants are worse than an early abort. install_backend checks again.
     if [ "$DO_BACKEND" = "1" ] && [ -f "$SRC_SCRIPTS/etc/sudoers.d/qmanager" ]; then
         local _pf_visudo="" _pf_c
         for _pf_c in /opt/sbin/visudo /opt/bin/visudo /usr/sbin/visudo /usr/bin/visudo; do
@@ -559,36 +480,17 @@ preflight() {
 
     mark_version_pending
 
-    # Write the advisory hardware profile. The PLACEMENT here is load-bearing on
-    # three counts, and two of them fail silently if it moves:
-    #
-    #  1. AFTER mark_version_pending(), which is the first thing that creates
-    #     $CONF_DIR (`install -d -m 0755`, :249). qm_hw_write_profile()
-    #     deliberately refuses to create its own parent, so anywhere earlier it
-    #     returns 1 and writes nothing on every device where QManager was never
-    #     installed — that is, every fresh install. A device that already has
-    #     /etc/qmanager would show nothing wrong, which is exactly how such a
-    #     bug ships.
-    #  2. OUTSIDE the `--force` gate that closes above. Every OTA upgrade passes
-    #     --force, so anything placed inside that block never runs on upgrade.
-    #  3. AFTER the RM551E die and the remount die, so the installer never
-    #     leaves config behind on a device it explicitly refused.
-    #
-    # Sourced from the STAGING tree, never the absolute /usr/lib/qmanager path:
-    # at preflight time the installed copy is the PREVIOUS version's library (on
-    # an OTA) or absent entirely (fresh install). install_backend() does not
-    # glob-install that directory until much later.
-    #
-    # CRLF: this is the installer's first `.` of a staging-tree file ahead of any
-    # line-ending normalization — every other source in this file reads the
-    # already-installed, already-stripped copy. Safety rests entirely on
-    # .gitattributes' `scripts/**/*.sh text eol=lf`.
-    #
-    # Both the source AND the call are guarded, because this file runs under
-    # `set -e` (:42) and preflight is called bare from main(): --frontend-only
-    # sets DO_BACKEND=0 and so never asserts $SRC_SCRIPTS exists, and
-    # qm_hw_write_profile returns 1 legitimately. The profile is advisory —
-    # failing to write one must never abort an install.
+    # Write the advisory hardware profile. Placement matters:
+    #  1. After mark_version_pending(), the first step that creates $CONF_DIR.
+    #     qm_hw_write_profile() will not create its parent, so earlier it writes nothing on a
+    #     fresh install.
+    #  2. Outside the --force gate above: every OTA passes --force.
+    #  3. After the RM551E and remount dies, so a refused device keeps no config.
+    # Sourced from the staging tree, not /usr/lib/qmanager, which is the previous version's copy
+    # on OTA and absent on a fresh install. It is the first staging file sourced before line
+    # endings are normalised, so it relies on .gitattributes (`scripts/**/*.sh text eol=lf`).
+    # The profile is advisory, so guard both the source and the call: under `set -e`,
+    # --frontend-only (no $SRC_SCRIPTS check) or a legitimate return 1 must not abort.
     local hw_lib="$SRC_SCRIPTS/usr/lib/qmanager/hw_profile.sh"
     if [ -f "$hw_lib" ] && . "$hw_lib" && command -v qm_hw_write_profile >/dev/null 2>&1; then
         if qm_hw_write_profile "$CONF_DIR/platform.json"; then
@@ -623,11 +525,9 @@ normalize_lan_subnet() {
     return 0
 }
 
-# --- Remove Conflicts --------------------------------------------------------
 
-# Removes packages that must not coexist with QManager (e.g. socat-at-bridge
-# which holds /dev/smd11 open, blocking qcmd).
-# Runs even with --skip-packages so conflicts are cleared on every update.
+# Removes packages that must not coexist with QManager (e.g. socat-at-bridge, which holds
+# /dev/smd11 open and blocks qcmd). Runs even with --skip-packages, so every update clears them.
 remove_conflicts() {
     # Skip silently if Entware isn't available yet (fresh install, pre-bootstrap)
     if [ ! -x "$OPKG" ]; then
@@ -651,23 +551,16 @@ remove_conflicts() {
     done
 }
 
-# --- Neutralize Entware lighttpd ---------------------------------------------
 
-# Disables Entware's S80lighttpd init script so it can never win the boot-time
-# race for port 80 against QManager's own lighttpd.service. rc.unslung starts
-# S80lighttpd via `pidof lighttpd` — a process-NAME check, not a port check —
-# so on some boots Entware's instance binds port 80 first, in an empty docroot
-# with no TLS, before QManager's unit gets there. Confirmed live on an
-# RG501Q-EU: identical on-disk config won on one boot by 1.18s and lost
-# outright on an earlier boot the same day. rc.unslung selects scripts with
-# `find /opt/etc/init.d/ -perm '-u+x' -name 'S*'` — no allowlist, no
-# .disabled convention — so clearing the executable bit is a valid, sufficient
-# disable.
+# Disables Entware's S80lighttpd so it cannot win the boot-time port-80 race against QManager's
+# lighttpd.service. rc.unslung starts it via `pidof lighttpd` (a name check, not a port check)
+# and selects scripts with `find /opt/etc/init.d/ -perm '-u+x' -name 'S*'`, so clearing the
+# executable bit disables it. Seen on an RG501Q-EU: the same config won one boot by 1.18s and
+# lost another.
 #
-# Must never die() or return non-zero: failure here only degrades to today's
-# pre-existing intermittent behavior, it must not abort an install. Must be
-# idempotent — safe on every install and every OTA, including when the file
-# is already non-executable or absent.
+# Never die() or return non-zero (failure only keeps today's intermittent behaviour), and stay
+# idempotent: safe on every install and OTA, including when the file is already non-executable
+# or absent.
 neutralize_entware_lighttpd() {
     local _s80="/opt/etc/init.d/S80lighttpd"
 
@@ -680,11 +573,8 @@ neutralize_entware_lighttpd() {
         return 0
     fi
 
-    # `a-x`, not a bare `-x`: with no "who" prefix, POSIX chmod acts as if `a`
-    # were given BUT skips bits set in the umask. This whole fix depends on
-    # clearing the one bit rc.unslung tests (`find -perm '-u+x'`), so a masked
-    # u+x would leave S80lighttpd armed while we log success — the exact silent
-    # no-op F8 exists to eliminate. Spelling out `a` makes umask irrelevant.
+    # `a-x`, not `-x`: with no "who" prefix chmod skips umask-set bits, which could leave
+    # S80lighttpd armed while we log success.
     if chmod a-x "$_s80" 2>/dev/null; then
         info "Disabled Entware S80lighttpd (QManager's lighttpd.service owns ports 80/443)"
     else
@@ -694,32 +584,21 @@ neutralize_entware_lighttpd() {
     return 0
 }
 
-# --- Harden Entware bootstrap unit modes -------------------------------------
 
-# The three Entware bootstrap units written by `cat > ... << EOF` heredocs in
-# install_dependencies() are created with mode 0666 & ~umask. The install
-# shell's umask is 0000 on both measured devices, so all three land
-# world-writable (0666, measured on RM520N-GL and RG501Q-EU).
-# /lib/systemd/system itself is 0755, so the exposure is bounded to exactly
-# these three files — but each is a unit systemd executes as root at boot, and
-# the installer remounts / rw and never restores ro, so the file mode is the
-# only barrier left. Any local user could append an ExecStart and own the
-# device on the next reboot.
+# The three Entware bootstrap units written by heredocs in install_dependencies() are created
+# 0666 & ~umask, and the install shell's umask is 0000 (measured on RM520N-GL and RG501Q-EU), so
+# they land world-writable. systemd runs them as root at boot and / stays rw, so the mode is the
+# only barrier: a local user could append an ExecStart. Numeric 0644 is idempotent and avoids
+# the umask quirks of symbolic modes.
 #
-# Numeric 0644, not `go-w`: a numeric mode is idempotent regardless of whatever
-# mode the file already carries, and is immune to the umask-sensitivity that
-# bites symbolic modes with no "who" prefix.
-#
-# Runs unconditionally from main() — the same precedent as
-# neutralize_entware_lighttpd — so it reaches already-installed devices over
-# OTA (qmanager_update calls this installer with --skip-packages, which skips
-# install_dependencies where the heredocs live), not just fresh installs.
-# Must never die() or return non-zero: a failed chmod leaves today's behavior.
+# Runs unconditionally from main(), like neutralize_entware_lighttpd, so OTA reaches installed
+# devices (qmanager_update passes --skip-packages, which skips the heredocs). Never die() or
+# return non-zero.
 harden_entware_unit_modes() {
     local _unit
 
-    # dropbear.service is belt-and-braces here: it does not exist yet when this
-    # runs on a fresh install, so _write_dropbear_unit chmods 0644 itself.
+    # dropbear.service is extra here: it does not exist yet on a fresh install, and
+    # _write_dropbear_unit chmods 0644 itself.
     for _unit in /lib/systemd/system/opt.mount \
                  /lib/systemd/system/start-opt-mount.service \
                  /lib/systemd/system/rc.unslung.service \
@@ -729,16 +608,13 @@ harden_entware_unit_modes() {
             || warn "Could not chmod 0644 $_unit — it may remain world-writable"
     done
 
-    # / is UBIFS and the installer leaves it mounted rw; flush the metadata the
-    # same way every other rootfs write in this installer does. No
-    # daemon-reload is needed — changing a file's mode does not make systemd
-    # re-parse the unit, and the chmod is safe on an already-loaded active one.
+    # / is UBIFS and stays rw; sync like every other rootfs write here. No daemon-reload: a mode
+    # change does not make systemd re-parse the unit.
     sync 2>/dev/null || true
 
     return 0
 }
 
-# --- Harden world-writable package/firmware files ---------------------------
 
 # opkg and stock firmware leave root-owned files at 0666 (install shell umask
 # is 0000), so www-data could rewrite opkg state, dbus config or the timezone
@@ -768,7 +644,6 @@ harden_world_writable_modes() {
     return 0
 }
 
-# --- Link Entware's account files to /etc ------------------------------------
 
 # Entware's dropbear reads /opt/etc/shadow; the bootstrap skips any file absent
 # at that moment, so re-link on every install and OTA. Must never return non-zero.
@@ -805,19 +680,16 @@ ensure_entware_account_links() {
     return 0
 }
 
-# --- F11: gate opt.mount on /usrdata actually being mounted -------------------
 
-# opt.mount binds /usrdata/opt -> /opt, but /usrdata is mounted by the vendor
-# kernel (no fstab, no unit), so systemd cannot order against it: measured on
-# RM520N-GL, opt.mount's boot-transaction job runs at 2.54s and fails with
-# mount exit 32 because /usrdata does not arrive until 3.86s. /opt then appears
-# only at ~30s via start-opt-mount.service's retry. See platform-matrix.md F11.
+# opt.mount binds /usrdata/opt to /opt, but the vendor kernel mounts /usrdata (no fstab, no
+# unit), so systemd cannot order against it. Measured on RM520N-GL: opt.mount runs at 2.54s and
+# fails with mount exit 32 because /usrdata arrives at 3.86s; /opt appears only at ~30s via
+# start-opt-mount.service's retry. See platform-matrix.md F11.
 #
-# Ordering only, never a Requires= of opt.mount: a timeout releases opt.mount to
-# behave exactly as it does today, with start-opt-mount.service still the
-# fallback. DefaultDependencies=no is load-bearing — the default After=
-# basic.target would form an ordering cycle with opt.mount's Before=
-# local-fs.target, which systemd breaks by silently deleting a job.
+# Ordering only, never a Requires= of opt.mount: on timeout opt.mount behaves as before, with
+# start-opt-mount.service as the fallback. DefaultDependencies=no is required: the default
+# After=basic.target would form a cycle with opt.mount's Before=local-fs.target, and systemd
+# breaks it by silently deleting a job.
 _usrdata_wait_unit_body() {
     cat << 'WAITEOF'
 [Unit]
@@ -836,18 +708,15 @@ WantedBy=multi-user.target
 WAITEOF
 }
 
-# Runs unconditionally from main() so it reaches already-installed devices:
-# qmanager_update invokes this installer with --force --skip-packages
-# --no-reboot, which skips install_dependencies. Must never die() or return
-# non-zero — every failure path leaves today's working boot in place.
+# Runs unconditionally from main() so it reaches installed devices: qmanager_update passes
+# --skip-packages, which skips install_dependencies. Never die() or return non-zero.
 ensure_usrdata_wait_unit() {
     local _dest="$SYSTEMD_DIR/qmanager-wait-usrdata.service"
     local _tmp="${_dest}.new"
     local _link="$WANTS_DIR/qmanager-wait-usrdata.service"
 
-    # Nothing to gate. opt.mount is only written in the Entware bootstrap
-    # branch, so a device that had Entware before QManager never gets the file
-    # (same reason enable_services guards its symlink with [ -f ]).
+    # Nothing to gate: opt.mount is written only in the Entware bootstrap branch, so a device
+    # that had Entware first has no such file (enable_services guards its symlink the same way).
     [ -f "$SYSTEMD_DIR/opt.mount" ] || return 0
 
     if [ -f "$_dest" ] && [ "$(cat "$_dest" 2>/dev/null)" = "$(_usrdata_wait_unit_body)" ]; then
@@ -860,8 +729,7 @@ ensure_usrdata_wait_unit() {
             warn "Could not stage $_tmp — opt.mount ordering left unchanged"
             return 0
         fi
-        # Mode before the rename: a heredoc into /lib inherits 0666 & ~umask,
-        # and the install shell's umask is 0 on both devices (F13).
+        # Mode before the rename: a heredoc into /lib is created 0666 & ~umask, and umask is 0 here (F13).
         chmod 0644 "$_tmp" 2>/dev/null || true
         sync 2>/dev/null || true
 
@@ -876,10 +744,8 @@ ensure_usrdata_wait_unit() {
 
     ln -sf "$_dest" "$_link" 2>/dev/null || true
 
-    # Verify by reading the fragment bytes, NOT `systemctl show`: systemd
-    # derives After=/BindsTo=/RequiresMountsFor= for mount units from
-    # /proc/self/mountinfo, so a property readback reports the ordering as
-    # already present on an unmodified device and would pass with no change.
+    # Verify by reading the fragment bytes, not `systemctl show`: systemd derives After=/BindsTo=
+    # for mount units from /proc/self/mountinfo, so a property readback passes on an unmodified device.
     if grep -q '^Before=opt.mount shutdown.target$' "$_dest" 2>/dev/null \
         && grep -q '^DefaultDependencies=no$' "$_dest" 2>/dev/null \
         && [ -L "$_link" ]; then
@@ -908,22 +774,16 @@ qm_opkg_update() {
     return 1
 }
 
-# --- Ensure Zoneinfo Packages -------------------------------------------------
 
-# Installs the zoneinfo-all Entware package (full IANA tzdata) into
-# /opt/share/zoneinfo — RM520N-GL's vendor /usr/share/zoneinfo ships empty, so
-# qmanager_timezone_apply has nothing to copy from without this.
+# Installs zoneinfo-all (full IANA tzdata) into /opt/share/zoneinfo; the vendor
+# /usr/share/zoneinfo is empty, so qmanager_timezone_apply has nothing to copy without it.
 #
-# Runs UNCONDITIONALLY, even with --skip-packages (mirrors remove_conflicts()
-# just above in main()): OTA upgrades invoke this installer with
-# --skip-packages, which gates install_dependencies(). Gating this install
-# behind that flag would mean the majority upgrade path (in-app "Software
-# Update") never fetches zoneinfo, and the timezone-apply fix stays silently
-# broken forever for every existing user. Warn-only on failure — a device
-# offline during an update should still complete the upgrade, not brick it.
+# Runs even with --skip-packages (like remove_conflicts()): OTA passes that flag, which gates
+# install_dependencies(), so gating this would leave the main upgrade path without zoneinfo.
+# Warn-only on failure, so an offline device still completes the upgrade.
 ensure_zoneinfo_packages() {
-    # Skip silently if Entware isn't available yet (fresh install, pre-bootstrap —
-    # install_dependencies() bootstraps Entware and this will catch up on next run)
+    # Skip silently if Entware is not there yet; install_dependencies() bootstraps it and this
+    # catches up on the next run.
     if [ ! -x "$OPKG" ]; then
         _log_raw "ensure_zoneinfo_packages: opkg not available — skipping (pre-Entware)"
         return 0
@@ -943,20 +803,13 @@ ensure_zoneinfo_packages() {
     fi
 }
 
-# --- Install Bundled Binaries -------------------------------------------------
 
-# Copies the first-party binaries bundled in dependencies/ (qmanager_atd + its
-# qsms link, qmanager_discord) into $BIN_DIR; install_backend() links qcmd to it.
+# Copies the first-party binaries bundled in dependencies/ (qmanager_atd, its qsms link,
+# qmanager_discord) into $BIN_DIR; install_backend() links qcmd to it.
 #
-# Runs UNCONDITIONALLY, even with --skip-packages (mirrors remove_conflicts()
-# and ensure_zoneinfo_packages() above in main()): OTA upgrades invoke this
-# installer with --skip-packages, which gates install_dependencies(). These
-# binaries are app payload, not Entware opkg packages — unlike the one-time
-# package installs that legitimately stay skippable, they ship a new revision
-# with every QManager release and MUST be refreshed on every upgrade.
-#
-# Each binary is skipped via `cmp -s` if the bundled copy is byte-identical to
-# what's already installed, avoiding a needless UBIFS rewrite on every OTA.
+# Runs even with --skip-packages (like remove_conflicts() and ensure_zoneinfo_packages()): these
+# are app payload that ships a new revision with every release, so they refresh on every upgrade.
+# A binary is skipped via `cmp -s` when identical, to avoid a needless UBIFS rewrite on OTA.
 _atd_on() {
     command -v qm_hw_atd_enabled >/dev/null 2>&1 && qm_hw_atd_enabled
 }
@@ -1006,8 +859,8 @@ install_bundled_binaries() {
     # Before the binary swap, regardless of DO_BACKEND/DO_START: in-process qcmd needs the dir.
     ensure_at_lock
 
-    # --- qmanager_atd (AT/SMS/QMI broker) + qsms link --------------------------
-    # Binary ships on every model; the unit only where qm_hw_atd_enabled (RM520N, RG501Q).
+    # qmanager_atd (AT/SMS/QMI broker) and the qsms link. The binary ships on every model; the unit
+    # only where qm_hw_atd_enabled (RM520N, RG501Q).
     if [ -f "$SRC_DEPS/qmanager_atd" ]; then
         if [ -x "$BIN_DIR/qmanager_atd" ] && cmp -s "$SRC_DEPS/qmanager_atd" "$BIN_DIR/qmanager_atd"; then
             info "qmanager_atd already current"
@@ -1037,7 +890,6 @@ install_bundled_binaries() {
         warn "Model unknown — qmanager-atd unit left as is, qcmd runs AT in-process"
     fi
 
-    # --- qmanager_discord (optional Discord bot binary) -----------------------
     if [ -f "$SRC_DEPS/qmanager_discord" ]; then
         if [ -x "$BIN_DIR/qmanager_discord" ] && cmp -s "$SRC_DEPS/qmanager_discord" "$BIN_DIR/qmanager_discord"; then
             info "qmanager_discord already current"
@@ -1053,69 +905,59 @@ install_bundled_binaries() {
     fi
 }
 
-# --- Install Speedtest CLI ----------------------------------------------------
 
-# Downloads the Ookla Speedtest CLI (not bundled — proprietary, not
-# redistributable) into /usrdata/root/bin so the web UI's speed test feature
-# has a binary to exec.
+# Downloads the Ookla Speedtest CLI (proprietary, not bundled) into /usrdata/root/bin for the
+# web UI's speed test.
 #
-# Runs UNCONDITIONALLY, even with --skip-packages (mirrors remove_conflicts(),
-# ensure_zoneinfo_packages(), and install_bundled_binaries() above in main()):
-# OTA upgrades invoke this installer with --skip-packages, which gates
-# install_dependencies(). This download used to live inside that gated
-# function — a device whose install-time download failed (offline, flaky
-# cellular) would warn and continue, then NEVER get a retry on any future OTA,
-# leaving Speedtest permanently dead with no recovery path. Warn-only on any
-# failure here too — optional, must never abort an install or upgrade.
+# Runs even with --skip-packages (like the installs above): OTA passes that flag, and while this
+# download lived inside install_dependencies() a device whose first attempt failed (offline,
+# flaky cellular) never got a retry. Warn-only: optional, must never abort an install or upgrade.
 #
-# Depends on preflight() having already remounted / read-write earlier in
-# main() — if this is ever called from outside main(), it needs its own
-# remount guard.
+# Relies on preflight() having remounted / rw; called from outside main() it needs its own remount.
 install_speedtest_cli() {
     local speedtest_dir="/usrdata/root/bin"
     local speedtest_url="https://install.speedtest.net/app/cli/ookla-speedtest-1.2.0-linux-armhf.tgz"
     # Pinned: SHA-256 of the 1.2.0 armhf tarball. Update with the URL.
     local speedtest_sha256="e45fcdebbd8a185553535533dd032d6b10bc8c64eee4139b1147b9c09835d08d"
+    # SHA-256 of the speedtest binary inside that tarball. Update with the URL.
+    local speedtest_bin_sha256="66ad57568664e6f8580e14ad67316a57038fd22b30548bef98531df4ebcc8956"
 
-    # /usrdata must already be its own mount before we create anything under
-    # it, or the dir (and binary) land on whatever filesystem backs the path
-    # and silently vanish on next boot. Device-number comparison rather than
-    # the BusyBox applet that tests this on most systems: the RG501Q ships
-    # no such applet at all, and a command-not-found (exit 127) read through
-    # `!` reads as "not mounted", which silently skips this function's
-    # install -d remediation below on every RG501Q. stat -c %d is verified
-    # working on both devices.
+    # /usrdata must be its own mount first, or the dir and binary land on whatever backs the path
+    # and vanish on reboot. Compare device numbers with stat -c %d (works on both devices), not
+    # the BusyBox applet that normally tests this: the RG501Q has none, and its exit 127 read
+    # through `!` looks like "not mounted", which skips the install -d fix below on every RG501Q.
     if [ "$(stat -c %d /usrdata 2>/dev/null)" = "$(stat -c %d / 2>/dev/null)" ]; then
         warn "/usrdata is not a mounted filesystem — skipping speedtest CLI install"
         return 0
     fi
 
-    # install -d (not mkdir -p): mkdir -p no-ops on an already-existing dir
-    # and would preserve a bad mode across every future OTA.
-    #
-    # ORDER IS LOAD-BEARING: this runs BEFORE the idempotence guard below, so
-    # the directory mode is re-asserted on every install and every OTA even
-    # when the binary is already present. Putting it after the guard looks
-    # tidier and silently defeats the whole point — a device that installed
-    # the CLI under the old `mkdir -p` code satisfies both halves of that
-    # guard while sitting on a world-writable 0777 directory, so it would
-    # return early and never be remediated. Devices already in the bad state
-    # are exactly the ones this line exists for. Only the network download
-    # below is worth skipping; this is free.
+    # install -d, not mkdir -p, which no-ops on an existing dir and keeps a bad mode across OTAs.
+    # ORDER IS LOAD-BEARING: this runs BEFORE the idempotence guard below so the mode is
+    # re-asserted on every run. After the guard, a device that installed the CLI under the old
+    # `mkdir -p` code (a 0777 dir) would return early and never be fixed. Only the download is
+    # worth skipping.
     install -d -o root -g root -m 0755 "$speedtest_dir"
 
-    # Primary idempotence guard: command -v costs zero network calls on a
-    # device that already has it — this is what keeps a normal OTA free of
-    # any speedtest network traffic. The -x check on our own install path is
-    # belt-and-braces against some other same-named binary earlier on PATH
-    # shadowing a missing/broken install here.
-    if command -v speedtest >/dev/null 2>&1 && [ -x "$speedtest_dir/speedtest" ]; then
-        info "speedtest CLI is already installed"
-        return 0
+    # Idempotence guard: our own binary already in place means no download, so a normal OTA
+    # makes no speedtest traffic. It checks our path, not `command -v`: /bin is on the rootfs, so
+    # the link can be gone (uninstall, rootfs wipe) while the binary on /usrdata stays, and the
+    # link is re-asserted here because nothing else recreates it. The kept binary is trusted only
+    # if it matches the pinned hash, since a www-data CGI runs it and older installs left the dir
+    # 0777; anything else is deleted and downloaded again.
+    if [ -e "$speedtest_dir/speedtest" ]; then
+        if sha256_ok "$speedtest_dir/speedtest" "$speedtest_bin_sha256"; then
+            chown root:root "$speedtest_dir/speedtest" 2>/dev/null
+            chmod 0755 "$speedtest_dir/speedtest"
+            ln -sf "$speedtest_dir/speedtest" /bin/speedtest
+            info "speedtest CLI is already installed"
+            return 0
+        fi
+        warn "speedtest CLI does not match its pinned hash — downloading it again"
+        rm -f "$speedtest_dir/speedtest" /bin/speedtest
     fi
 
-    # 120s bound: a hung TCP connection on a marginal cellular link must not
-    # stall an OTA indefinitely now that this runs on every upgrade.
+    # 120s bound: a hung connection on a marginal cellular link must not stall an OTA, since
+    # this runs on every upgrade.
     rm -f /tmp/speedtest.tgz
     if ! dl_get_pinned "$speedtest_url" /tmp/speedtest.tgz "$speedtest_sha256" 120 2>/dev/null; then
         warn "speedtest CLI download failed or did not verify (optional — requires internet)"
@@ -1125,17 +967,15 @@ install_speedtest_cli() {
     tar -xzf /tmp/speedtest.tgz -C "$speedtest_dir" speedtest 2>/dev/null
     rm -f /tmp/speedtest.tgz "$speedtest_dir/speedtest.md"
 
-    # Verify extraction actually produced the binary before touching
-    # ownership/mode or linking — a truncated archive (disk full, dropped
-    # cellular link) must never leave a symlink to a missing/partial target.
+    # Verify extraction produced the binary before chown/chmod/linking, so a truncated archive
+    # never leaves a symlink to a missing target.
     if [ ! -f "$speedtest_dir/speedtest" ]; then
         warn "speedtest CLI extraction failed (partial download?) — skipping"
         return 0
     fi
 
-    # tar inherits owner metadata from the archive (observed shipping as
-    # uid/gid 10000:10000, an account with no /etc/passwd entry) — assert
-    # root:root explicitly rather than trusting the tarball's own attrs.
+    # tar keeps the archive's owner (seen as uid/gid 10000:10000, with no passwd entry), so set
+    # root:root explicitly.
     chown root:root "$speedtest_dir/speedtest" 2>/dev/null
     chmod 0755 "$speedtest_dir/speedtest"
 
@@ -1148,19 +988,14 @@ install_speedtest_cli() {
     info "speedtest CLI installed to $speedtest_dir/speedtest"
 }
 
-# --- Install Dependencies ----------------------------------------------------
 
-# qm_entware_complete — replaces a bare "-x $OPKG" check as the bootstrap
-# guard. A binary at $OPKG is not proof the bootstrap finished: it is written
-# partway through, and either of the two `opkg` calls right after it can
-# still fail and `die`. Without this, a device that died there is a poison
-# pill forever — every future run sees the leftover binary, prints "already
-# installed", and skips ~120 lines of setup that never actually completed.
-#   - rc.unslung is written strictly AFTER entware-opt installs successfully,
-#     so its presence proves the run crossed the point that currently kills
-#     it (see the bootstrap block below).
-#   - an empty `opkg list-installed` is the exact signature measured on a
-#     poisoned RG501Q-EU: the binary exists, but no base package landed.
+# qm_entware_complete: the bootstrap guard, used instead of a bare "-x $OPKG" check. The opkg
+# binary is written partway through and a later step can still die, so a leftover binary would
+# make every future run skip ~120 lines of setup that never finished.
+#   - rc.unslung is written strictly AFTER entware-opt installs, so it proves the run got past
+#     the point where a failed bootstrap dies.
+#   - an empty `opkg list-installed` is the signature measured on a failed RG501Q-EU: binary
+#     present, no base package.
 qm_entware_complete() {
     [ -x "$OPKG" ] || return 1
     [ -f /opt/etc/init.d/rc.unslung ] || return 1
@@ -1171,7 +1006,6 @@ qm_entware_complete() {
 install_dependencies() {
     step "Installing dependencies"
 
-    # --- System users & groups ------------------------------------------------
     # Create www-data user/group if missing (lighttpd runs as www-data:dialout)
     if ! getent group dialout >/dev/null 2>&1; then
         addgroup dialout 2>/dev/null || groupadd dialout 2>/dev/null || true
@@ -1186,35 +1020,30 @@ install_dependencies() {
         useradd -r -M -s /sbin/nologin -g www-data www-data 2>/dev/null || true
         info "Created user: www-data"
     fi
-    # Add www-data to dialout (needed to access /dev/smd11 with mode 660 root:dialout).
-    # Try every known helper, then VERIFY — silent failure here was the root cause of
-    # the x5* (PRAIRE/sdxprairie) compatibility regression where /dev/smd11 ended up
-    # unreachable through the dialout group on platforms whose addgroup/usermod
-    # variants don't accept the "add user to group" syntax.
+    # Add www-data to dialout (/dev/smd11 is 660 root:dialout). Try every known helper, then
+    # VERIFY: silent failure here broke /dev/smd11 access on x5* (sdxprairie) platforms whose
+    # addgroup/usermod variants lack the "add user to group" syntax.
     addgroup www-data dialout 2>/dev/null || \
     usermod -aG dialout www-data 2>/dev/null || \
     gpasswd -a www-data dialout 2>/dev/null || true
 
-    # Membership check: `id -Gn` prints group NAMES space-separated (e.g. "www-data dialout").
-    # `id www-data` alone prints `groups=33(www-data),20(dialout)` — splitting that on commas
-    # gives tokens like "20(dialout)" not "dialout", which is why a naive grep -qx fails
-    # (verified live on RM520N-GL BusyBox v1.31.1).
+    # Membership check: `id -Gn` prints group names. `id www-data` prints
+    # `groups=33(www-data),20(dialout)`, whose tokens like "20(dialout)" defeat grep -qx
+    # (verified on RM520N-GL BusyBox 1.31.1).
     if ! id -Gn www-data 2>/dev/null | tr ' ' '\n' | grep -qx 'dialout'; then
         warn "addgroup/usermod/gpasswd did not add www-data to dialout — falling back to direct /etc/group edit"
         if grep -q '^dialout:' /etc/group 2>/dev/null; then
-            # Group exists — append www-data to its member list. Safe to run only
-            # because the surrounding `id -Gn ... | grep -qx` already proved
-            # www-data is NOT yet a member; otherwise this would duplicate.
-            # Two-step sed handles the empty-member-list case (trailing colon):
-            #   "dialout:x:20:"            → ",www-data" appended → ":,"  → ":"
-            #   "dialout:x:20:user1"       → ",www-data" appended (no :, to clean)
+            # Group exists: append www-data to its member list. Safe only because the
+            # `id -Gn | grep -qx` check above proved www-data is not yet a member.
+            # The two-step sed handles an empty member list (trailing colon):
+            #   "dialout:x:20:"       gets ",www-data" appended, then ":," becomes ":"
+            #   "dialout:x:20:user1"  gets ",www-data" appended; nothing to clean
             sed -i \
                 -e '/^dialout:/s/$/,www-data/' \
                 -e '/^dialout:/s/:,/:/' \
                 /etc/group
         else
-            # Group missing entirely. GID 20 is the canonical Debian dialout GID
-            # and matches every Quectel image we have evidence for.
+            # Group missing: GID 20 is the Debian dialout GID and matches every Quectel image we know.
             echo 'dialout:x:20:www-data' >> /etc/group
         fi
         sync
@@ -1224,30 +1053,17 @@ install_dependencies() {
         info "www-data added to dialout via /etc/group fallback"
     fi
 
-    # Bundled first-party binaries (qmanager_discord, qmanager_atd) are
-    # installed unconditionally by install_bundled_binaries(), called earlier in
-    # main() — NOT here — so they refresh on OTA even with --skip-packages.
+    # Bundled first-party binaries are installed by install_bundled_binaries() in main(), not
+    # here, so they refresh on OTA even with --skip-packages.
 
-    # --- Temporary wget shim for opkg -------------------------------------------
-    # Entware's opkg binary shells out to wget to download packages, hardcoded
-    # at build time — there is no "option downloader" in opkg.conf to point it
-    # at curl instead. That's fine on the RM520N-GL (BusyBox v1.31.1 ships
-    # wget), but the RG501Q-EU's BusyBox (v1.29.3) was built without the wget
-    # applet at all — only /usr/bin/curl exists — so every opkg fetch fails,
-    # every Entware package (lighttpd, sudo, jq, dropbear) gets skipped, and
-    # the install never finalizes.
-    #
-    # The fix is a curl-backed wget shim, but it must be gone by the time this
-    # function returns rather than living in /opt/bin: on the RM520N-GL,
-    # /opt/bin precedes /usr/bin in the vendor default PATH, so a persistent
-    # /opt/bin/wget would shadow the real system wget for the CGI backend,
-    # the poller's downloader, and every root helper. It also can't rely on
-    # the uninstaller to clean it up — uninstall_rm520n.sh deliberately never
-    # touches anything under /opt. So it lives under /tmp instead, is put
-    # first on PATH only for the remainder of this function, and is deleted
-    # unconditionally before returning (see the bottom of this function). It
-    # is a stepping stone: step 2 below installs the real wget-ssl package
-    # from Entware once opkg is up, and that becomes the permanent handoff.
+    # Temporary wget shim for opkg. opkg shells out to wget (fixed at build time; opkg.conf has no
+    # downloader option). RM520N-GL BusyBox 1.31.1 ships wget, but RG501Q-EU's 1.29.3 has no wget
+    # applet, only curl, so every opkg fetch fails and the install never finishes.
+    # The curl-backed shim must be gone when this function returns. In /opt/bin it would shadow
+    # the system wget (RM520N-GL has /opt/bin before /usr/bin) for the CGI backend, the poller
+    # and root helpers, and the uninstaller never touches /opt. So it lives under /tmp, is first
+    # on PATH only for the rest of this function, and is deleted before returning. It is a
+    # stepping stone: step 2 installs the real wget-ssl from Entware.
     _QM_NEED_WGET_SHIM=0
     if ! command -v wget >/dev/null 2>&1; then
         _QM_NEED_WGET_SHIM=1
@@ -1315,9 +1131,8 @@ SHIMEOF
         info "No wget on this device — using a temporary curl-backed shim for opkg"
     fi
 
-    # --- Entware bootstrap -------------------------------------------------------
-    # If opkg is not installed, bootstrap Entware from scratch.
-    # This replicates the RGMII toolkit's Entware installation process.
+    # Entware bootstrap: if opkg is missing, bootstrap Entware from scratch (mirrors the RGMII
+    # toolkit).
     if ! qm_entware_complete; then
         info "Entware not found — bootstrapping from bin.entware.net"
 
@@ -1327,8 +1142,8 @@ SHIMEOF
 
         ENTWARE_ARCH="armv7sf-k3.2"
         ENTWARE_PATH="bin.entware.net/${ENTWARE_ARCH}/installer"
-        # Pinned SHA-256 of the files as served by the mirror (opkg 752580 B,
-        # 2025-11-05); hash the download, never an installed copy. Check: scripts-dev/check-pins.sh
+        # Pinned SHA-256 of the files as served by the mirror (opkg 752580 B); hash the download,
+        # never an installed copy. Check: scripts-dev/check-pins.sh
         ENTWARE_OPKG_SHA256="c00a33892e950a16b3064fdca0b1a02ede9447351a61d00e27f9b415770a1cf9"
         ENTWARE_CONF_SHA256="bca7307a5d323911be95875037dfa83f0e0720a7c88a59ddc233b080495c6b5f"
 
@@ -1339,9 +1154,8 @@ SHIMEOF
             info "Renamed factory opkg to opkg_old"
         fi
 
-        # Create /usrdata/opt and bind-mount to /opt via systemd.
-        # install -d, not mkdir -p: mkdir -p no-ops on an existing directory,
-        # so a bad mode from a prior run would silently persist across OTA.
+        # Create /usrdata/opt and bind-mount it to /opt via systemd. install -d, not mkdir -p, so a
+        # bad mode from a prior run is fixed on OTA.
         install -d -m 0755 /usrdata/opt
 
         if [ ! -f /lib/systemd/system/opt.mount ]; then
@@ -1384,10 +1198,8 @@ SVCEOF
         systemctl start opt.mount 2>/dev/null || true
         info "Mounted /usrdata/opt → /opt"
 
-        # Create directory structure. sbin is normally created by the
-        # entware-opt package itself, but dropbear.service hardcodes
-        # ExecStart=/opt/sbin/dropbear and /opt/sbin was measured absent on
-        # the RG501Q-EU, so create it up front rather than trust the package.
+        # Create the directory structure. entware-opt normally creates sbin, but dropbear.service
+        # hardcodes /opt/sbin/dropbear and it was absent on the RG501Q-EU, so create it up front.
         for folder in bin sbin etc lib/opkg tmp var/lock; do
             mkdir -p "/opt/$folder"
         done
@@ -1399,11 +1211,9 @@ SVCEOF
         dl_get_pinned "https://$ENTWARE_PATH/opkg" /opt/bin/opkg "$ENTWARE_OPKG_SHA256" \
             || dl_get_pinned "http://$ENTWARE_PATH/opkg" /opt/bin/opkg "$ENTWARE_OPKG_SHA256" \
             || die "Failed to download a verified opkg from $ENTWARE_PATH"
-        # wget (unlike curl -f) writes HTTP error pages to the output file on a
-        # 4xx/5xx. Verify the download is a real ELF binary before trusting it:
-        # the first 4 bytes of every ELF file are 0x7F 'E' 'L' 'F', so the
-        # literal "ELF" appears in the first 4 bytes (an HTML/JSON error page
-        # never does). head + grep only — no od dependency.
+        # wget (unlike curl -f) writes HTTP error pages to the output file on 4xx/5xx. Verify a real
+        # ELF: every ELF starts with 0x7F 'E' 'L' 'F', so "ELF" is in the first 4 bytes. head +
+        # grep only, no od.
         if ! head -c4 /opt/bin/opkg 2>/dev/null | grep -q 'ELF'; then
             rm -f /opt/bin/opkg
             die "Downloaded opkg is not a valid binary (server error or bad mirror?)"
@@ -1414,13 +1224,10 @@ SVCEOF
             || { rm -f /opt/bin/opkg; die "Failed to download a verified opkg.conf from $ENTWARE_PATH"; }
         info "Downloaded opkg package manager"
 
-        # Install base Entware. Both failure paths remove the just-downloaded
-        # opkg binary before dying — same precedent as the ELF sanity check
-        # above — so a failed bootstrap doesn't leave a poison-pill binary
-        # behind for qm_entware_complete() to have to detect. This cleanup is
-        # only safe here because it runs after the opt.mount start above,
-        # where /opt is guaranteed to be the bind-mounted /usrdata/opt and
-        # never the rootfs.
+        # Install base Entware. Both failure paths remove the just-downloaded opkg binary before
+        # dying (like the ELF check), so a failed bootstrap leaves no poison-pill binary for
+        # qm_entware_complete() to detect. Safe only because it runs after the opt.mount start
+        # above, so /opt is the bind-mounted /usrdata/opt, never the rootfs.
         qm_opkg_update \
             || { rm -f /opt/bin/opkg; die "Package list download failed (opkg: $OPKG_UPDATE_ERR) — check connectivity, or opkg has no usable wget"; }
         /opt/bin/opkg install entware-opt >/dev/null 2>&1 \
@@ -1451,7 +1258,6 @@ SVCEOF
         info "Entware already bootstrapped at $OPKG"
     fi
 
-    # --- Entware packages (requires opkg to be available) ---------------------
     _opkg_ready=0
     if [ -x "$OPKG" ]; then
         if qm_opkg_update; then
@@ -1464,11 +1270,9 @@ SVCEOF
     fi
 
     if [ "$_opkg_ready" = "1" ]; then
-        # wget-ssl: the permanent replacement for the temporary shim above.
-        # Installed first so every opkg call after this one — and anything
-        # else on the device that shells out to wget — gets the real thing.
-        # A failure here is not fatal: the shim already got opkg this far,
-        # and it will simply be needed again on the next run.
+        # wget-ssl: the permanent replacement for the shim above. Installed first so every later
+        # opkg call, and anything else shelling out to wget, gets the real one. Not fatal on
+        # failure: the shim got opkg this far and is needed again next run.
         if [ "$_QM_NEED_WGET_SHIM" = "1" ]; then
             "$OPKG" install wget-ssl >/dev/null 2>&1 \
                 && info "wget-ssl installed from Entware (replaces temporary shim)" \
@@ -1505,7 +1309,6 @@ SVCEOF
                 || warn "sudo not available — CGI privilege escalation will not work"
         fi
 
-        # jq
         if command -v jq >/dev/null 2>&1; then
             info "jq is already installed"
         elif ls "$SRC_DEPS"/jq*.ipk >/dev/null 2>&1; then
@@ -1521,22 +1324,16 @@ SVCEOF
         # Ensure jq is in standard PATH (lighttpd CGI won't see /opt/bin)
         [ -x /opt/bin/jq ] && ln -sf /opt/bin/jq /usr/bin/jq 2>/dev/null || true
 
-        # Same for curl — Entware-installed curl lands in /opt/bin/, but
+        # Same for curl: Entware-installed curl lands in /opt/bin/, but
         # CGI scripts and BusyBox shells don't have /opt/bin on PATH.
         [ -x /opt/bin/curl ] && [ ! -e /usr/bin/curl ] && \
             ln -sf /opt/bin/curl /usr/bin/curl 2>/dev/null || true
 
-        # coreutils-timeout — installed as defense-in-depth only, NOT
-        # load-bearing. qm_timeout() (defined above) is the actual fix for
-        # BusyBox's `-t SECS` vs positional `SECS` straddle; per that
-        # block's header comment, `timeout` installed via Entware even lands
-        # at /opt/bin, which is missing from the PATH sudo hands root
-        # helpers (measured), so this package can be invisible to exactly
-        # the callers that need it. `command -v timeout` is not a valid
-        # detector here — BusyBox always ships the applet, so that check
-        # always reports "installed" and coreutils-timeout would never get
-        # installed even on the legacy-CLI device. Reuse qm_timeout's own
-        # behaviour probe instead.
+        # coreutils-timeout: defense in depth only. qm_timeout() above is the real fix for BusyBox's
+        # `-t SECS` vs positional SECS split, and Entware's timeout lands in /opt/bin, which is
+        # missing from the PATH sudo gives root helpers (measured). `command -v timeout` cannot be
+        # the detector: BusyBox always ships the applet, so the package would never install on a
+        # legacy-CLI device. Reuse qm_timeout's behaviour probe.
         if [ "$_QM_TIMEOUT_FORM" = "legacy" ]; then
             info "BusyBox timeout uses the legacy -t form — installing GNU coreutils-timeout as defense-in-depth (qm_timeout wrapper is the actual portability fix)"
             "$OPKG" install coreutils-timeout >/dev/null 2>&1 \
@@ -1558,7 +1355,6 @@ SVCEOF
         fi
     fi
 
-    # --- Optional packages (from Entware, not bundled) ---
     if [ -x "$OPKG" ]; then
         for pkg in $OPTIONAL_PACKAGES; do
             if command -v "$pkg" >/dev/null 2>&1; then
@@ -1570,43 +1366,30 @@ SVCEOF
         done
     fi
 
-    # Remove the temporary wget shim before anything outside this function
-    # can see it, and before the /opt/bin/wget symlink check right below —
-    # while the shim is still on PATH it IS a "wget", so any PATH-based
-    # probe would find it rather than a real one.
+    # Remove the temporary wget shim before anything outside this function can see it, and before
+    # the /opt/bin/wget check below: while the shim is on PATH, a PATH-based probe finds it.
     if [ "$_QM_NEED_WGET_SHIM" = "1" ]; then
         rm -rf /tmp/qm_wget_shim
     fi
 
-    # Same intent as the jq/curl symlinks above: Entware-installed wget lands
-    # in /opt/bin/, which CGI scripts and BusyBox shells do NOT have on PATH
-    # (see downloader.sh, which backs the OTA pipeline and probes for wget
-    # with an unmutated PATH).
-    #
-    # Test the symlink TARGET directly instead of using `! command -v wget`.
-    # The PATH set when the shim was created is still in effect here and
-    # still carries /opt/bin, so a `command -v wget` probe would resolve to
-    # /opt/bin/wget, decide wget is "already reachable", and skip the symlink
-    # on the exact devices that need it — leaving OTA's wget fallback blind
-    # to the wget we just installed. Testing /usr/bin/wget is immune to
-    # whatever PATH happens to be in force.
-    #
-    # The PATH mutation is deliberately NOT restored. setup_ssh_early() runs
-    # after this function and probes `command -v dropbear`; dropbear exists
-    # only at /opt/sbin/dropbear and gets no symlink anywhere, so dropping
-    # /opt/sbin would make that probe report "not installed" on every fresh
-    # install and trigger a redundant reinstall. coreutils-timeout (used by
-    # at_stack_check) has the same shape — Entware-only, no symlink.
+    # Same intent as the jq/curl symlinks above: Entware wget lands in /opt/bin, which CGI scripts
+    # and BusyBox shells lack on PATH (downloader.sh, behind OTA, probes wget with an unmutated
+    # PATH). Test the symlink target /usr/bin/wget directly, not `! command -v wget`: the PATH set
+    # for the shim still carries /opt/bin, so that probe would find /opt/bin/wget and skip the
+    # symlink on the devices that need it.
+    # The PATH change is NOT restored: setup_ssh_early() runs after this and probes
+    # `command -v dropbear`, which exists only at /opt/sbin/dropbear with no symlink. Dropping
+    # /opt/sbin would trigger a redundant reinstall on every fresh install. coreutils-timeout
+    # (used by at_stack_check) has the same shape.
     [ -x /opt/bin/wget ] && [ ! -e /usr/bin/wget ] && \
         ln -sf /opt/bin/wget /usr/bin/wget 2>/dev/null || true
 }
 
-# --- Stop Running Services ---------------------------------------------------
 
 stop_services() {
     step "Stopping QManager services"
 
-    # Stop watchcat first — it can trigger Tier-4 reboots if it sees the poller die
+    # Stop watchcat first: it can trigger Tier-4 reboots if it sees the poller die
     touch "$WATCHCAT_LOCK"
     systemctl stop qmanager-watchcat 2>/dev/null || true
     killall -9 qmanager_watchcat 2>/dev/null || true
@@ -1618,13 +1401,13 @@ stop_services() {
     systemctl kill -s KILL qmanager-sms-forward 2>/dev/null || true
 
     # Stop socat-at-bridge services if present from previous installations
-    # (idempotent — systemctl stop is a no-op for inactive/missing units)
+    # (idempotent: systemctl stop is a no-op for inactive/missing units)
     systemctl stop socat-smd11 socat-smd11-to-ttyIN socat-smd11-from-ttyIN 2>/dev/null || true
     for svc in socat-smd11 socat-smd11-to-ttyIN socat-smd11-from-ttyIN; do
         rm -f "$WANTS_DIR/${svc}.service"
     done
 
-    # Collect all qmanager-* units (excluding watchcat — already stopped above).
+    # Collect all qmanager-* units (excluding watchcat: already stopped above).
     # The firewall stays up so 22/80/443 are never open on the WAN mid-OTA;
     # start_services reloads it in place.
     _units=""
@@ -1635,7 +1418,7 @@ stop_services() {
         [ "$svc" = "qmanager-firewall" ] && continue
         _units="$_units $svc"
     done
-    # Single batched stop — systemd processes these in parallel internally
+    # Single batched stop: systemd processes these in parallel internally
     if [ -n "$_units" ]; then
         systemctl stop $_units 2>/dev/null || true
     fi
@@ -1670,31 +1453,17 @@ stop_services() {
     info "All services stopped"
 }
 
-# --- Backup Originals --------------------------------------------------------
 
 backup_originals() {
     step "Backing up original files"
 
-    # install -d, NOT mkdir -p: measured 0777 www-data:www-data on BOTH shipped
-    # devices 2026-08-31 (umask 0000 at install time, see :624; mkdir -p then
-    # no-ops on the existing dir forever). The auth.json snapshots inside are
-    # individually 0600, but a world-writable, non-sticky parent lets any uid
-    # unlink and replace them regardless of the files' own mode.
-    #
-    # BOTH halves are durable now, which was NOT true before F22. This store
-    # used to sit at /etc/qmanager/backups, where `-o root -g root` was
-    # decorative: qmanager_setup:177 runs `chown -R www-data:www-data
-    # /etc/qmanager` unconditionally on every boot, so the pin survived
-    # exactly one boot cycle and 0700 then meant "www-data only" rather than
-    # "root only". F22 moved $BACKUP_DIR out to a sibling under root-owned
-    # /etc (see migrate_backup_location()), which the boot-time sweep does not
-    # reach — so root ownership now persists and 0700 means what it says.
-    #
-    # This is a real boundary and not just tidiness: the installer is the only
-    # reader and the only writer here (the cp below and the prune loop under
-    # it), and it runs as root. Nothing else in the tree — no CGI, no root
-    # helper, no restore path — touches the store, so there is no consumer
-    # that a root-only mode could break.
+    # install -d, not mkdir -p: both shipped devices had this dir at 0777 www-data (umask 0000 at
+    # install, and mkdir -p no-ops on an existing dir). The auth.json snapshots are 0600, but a
+    # world-writable, non-sticky parent lets any uid unlink and replace them.
+    # Root ownership persists: the store sits beside /etc/qmanager (see
+    # migrate_backup_location()), so qmanager_setup's boot-time `chown -R www-data /etc/qmanager`
+    # does not reach it and 0700 means root-only. Only this installer (as root) reads or writes
+    # it, so a root-only mode breaks no consumer.
     install -d -o root -g root -m 0700 "$BACKUP_DIR"
 
     # Backup existing QManager auth (preserves password across upgrades)
@@ -1703,12 +1472,9 @@ backup_originals() {
         cp "$CONF_DIR/auth.json" "$BACKUP_DIR/auth.json.$ts" 2>/dev/null || true
         info "Backed up auth config"
 
-        # Prune to the newest 5 auth.json backups — every install/OTA run adds
-        # one and nothing ever removed the old ones, so this grows unbounded
-        # on constrained UBI flash. Filenames use %Y%m%d_%H%M%S, so a plain
-        # lexicographic sort is already chronological order — no reliance on
-        # `ls -t` (mtime-based, BusyBox behavior not guaranteed) or `head -n
-        # -N` (negative counts aren't portable either).
+        # Prune to the newest 5 auth.json backups: every install/OTA adds one, so the dir would grow
+        # without bound on constrained UBI flash. Names use %Y%m%d_%H%M%S, so a plain lexicographic
+        # sort is chronological, with no reliance on `ls -t` or `head -n -N` (not portable on BusyBox).
         local _keep=5
         local _backups; _backups=$(ls -1 "$BACKUP_DIR"/auth.json.* 2>/dev/null | sort)
         if [ -n "$_backups" ]; then
@@ -1732,16 +1498,13 @@ backup_originals() {
     info "Backups complete"
 }
 
-# --- Install Frontend --------------------------------------------------------
 
 install_frontend() {
     step "Installing frontend"
 
-    # Create web root if it doesn't exist (independent install — no SimpleAdmin)
-    # SECURITY: 0755, never world-writable. lighttpd serves this tree and runs
-    # CGI from cgi-bin/; a writable docroot lets an unprivileged local user
-    # replace served assets or swap out the whole cgi-bin/ subtree (the subtree
-    # is correctly 0755 itself, but a writable PARENT makes that moot).
+    # Create the web root (independent install, no SimpleAdmin). SECURITY: 0755, never
+    # world-writable. lighttpd serves this tree and runs CGI from cgi-bin/, and a writable PARENT
+    # lets any local user replace assets or the whole cgi-bin/ subtree despite its own 0755.
     install -d -o root -g root -m 0755 "$WWW_ROOT"
     install -d -o root -g root -m 0755 "$WWW_ROOT/cgi-bin"
 
@@ -1749,7 +1512,7 @@ install_frontend() {
     file_count=$(count_files "$SRC_FRONTEND")
     info "Deploying $file_count frontend files to $WWW_ROOT"
 
-    # Clean www root — preserve cgi-bin
+    # Clean www root: preserve cgi-bin
     for item in "$WWW_ROOT"/*; do
         name=$(basename "$item")
         case "$name" in
@@ -1758,14 +1521,11 @@ install_frontend() {
         esac
     done
 
-    # Copy new frontend
     cp -r "$SRC_FRONTEND"/* "$WWW_ROOT/"
 
-    # Re-derive the served language-pack copy from the persistent store.
-    # /usrdata/qmanager/locales-packs/ lives OUTSIDE $WWW_ROOT so it survives
-    # the wipe above; this is the OTA-survival step that puts installed packs
-    # back under the web root on every install/update run. Idempotent — safe
-    # on fresh installs (no persistent store yet) and every subsequent OTA.
+    # Re-derive the served language-pack copy from the persistent store. /usrdata/qmanager/locales-packs/
+    # lives OUTSIDE $WWW_ROOT so it survives the wipe above; this puts installed packs back under
+    # the web root on every run. Idempotent: safe on fresh installs and every OTA.
     mkdir -p "$WWW_ROOT/locales-packs"
     if [ -d /usrdata/qmanager/locales-packs ]; then
         for d in /usrdata/qmanager/locales-packs/*/; do
@@ -1776,54 +1536,35 @@ install_frontend() {
     info "Frontend installed ($file_count files)"
 }
 
-# --- Install Backend ---------------------------------------------------------
 
 install_backend() {
     step "Installing backend scripts"
 
-    # --- Secure the install root FIRST ----------------------------------------
-    # SECURITY: $QMANAGER_ROOT must never be group/world-writable, and must be
-    # pinned BEFORE anything is written into it — not merely by the time this
-    # function returns.
-    #
-    # Why it matters: qmanager-console.service has no User= directive, so it
-    # runs as root with ExecStart=$QMANAGER_ROOT/console/ttyd ... console.sh.
-    # Write permission on this PARENT allows deleting and recreating console/
-    # regardless of console/'s own mode, so the next service start would execute
-    # attacker-supplied console.sh as root, with no authentication anywhere in
-    # the path.
-    #
-    # Why up here: this directory was otherwise first created by the console
-    # block further down via `mkdir -p`, which honours the ambient umask and is
-    # a silent no-op on an existing directory — exactly how 0777 reached fielded
-    # devices and then persisted across every OTA. `install -d` re-applies
-    # owner/mode on EVERY run, so one OTA self-heals a drifted device.
+    # SECURITY: pin $QMANAGER_ROOT to root-only-writable FIRST, before anything is written into it.
+    # qmanager-console.service has no User=, so it runs ttyd and console.sh as root. Write
+    # permission on this PARENT lets someone delete and recreate console/ whatever its own mode,
+    # and the next start would run attacker-supplied console.sh as root with no authentication.
+    # It is up here, before the console block below, because `mkdir -p` there would create it first,
+    # honouring the ambient umask and doing nothing on an existing dir (how 0777 reached fielded
+    # devices). `install -d` re-applies owner and mode every run, so an OTA self-heals.
     install -d -o root -g root -m 0755 "$QMANAGER_ROOT"
 
-    # --- Traffic Engine binary directory ---
-    # Home of the tpws engine binary (installed on demand by
-    # /usr/bin/qmanager_dpi_install from the official zapret release). Must
-    # stay root-owned 0755: the root systemd unit execs this binary, so
-    # www-data writability here would be a root-code-execution vector. It
-    # lives on the persistent ubi2_0 volume ($QMANAGER_ROOT) on purpose —
-    # unlike /usr/bin, it survives a rootfs wipe on OTA.
+    # Traffic Engine binary dir: home of the tpws binary (installed on demand by
+    # /usr/bin/qmanager_dpi_install from the zapret release). Must stay root-owned 0755: a root
+    # systemd unit execs it, so www-data write access would be root code execution. It lives on the
+    # persistent ubi2_0 volume ($QMANAGER_ROOT) so, unlike /usr/bin, it survives a rootfs wipe on OTA.
     install -d -o root -g root -m 0755 "$QMANAGER_ROOT/bin"
 
-    # --- Sites monitor rollups: root-written hourly JSONL, CGI read-only ---
+    # Sites monitor rollups: root-written hourly JSONL, read-only for the CGI.
     install -d -o root -g root -m 0755 "$QMANAGER_ROOT/sites"
 
-    # --- Shared libraries ---
-    # SECURITY: this directory MUST NOT be group/world-writable. Root helpers
-    # (qmanager_*_apply, invoked by www-data through a NOPASSWD sudoers grant)
-    # `.` source these libraries AS ROOT. Directory write permission governs
-    # create/rename/DELETE of entries — so a world-writable dir lets www-data
-    # replace a 0644 root-owned lib wholesale and get root code execution on
-    # the next helper call, regardless of the files' own modes.
-    #
-    # `mkdir -p` honours the process umask and is a silent no-op on an existing
-    # directory, which is how this shipped as 0777 in the field. `install -d`
-    # re-applies owner/mode on EVERY run, so one OTA self-heals every device
-    # (same idiom, same reason, as /etc/data/qmanager below).
+    # SECURITY: this directory MUST NOT be group/world-writable. Root helpers (qmanager_*_apply, run
+    # by www-data through a NOPASSWD sudoers grant) source these libraries AS ROOT, and directory
+    # write permission governs create, rename and DELETE. A world-writable dir would let www-data
+    # replace a root-owned lib and get root on the next helper call, whatever the files' own modes.
+    # `install -d`, not `mkdir -p`: the latter honours the umask and no-ops on an existing dir,
+    # which shipped this as 0777. `install -d` re-applies owner and mode every run, so an OTA
+    # self-heals (same idiom as /etc/data/qmanager below).
     install -d -o root -g root -m 0755 "$LIB_DIR"
     if [ -d "$SRC_SCRIPTS/usr/lib/qmanager" ]; then
         local lib_count
@@ -1831,9 +1572,8 @@ install_backend() {
         info "$lib_count libraries installed to $LIB_DIR"
     fi
 
-    # --- Tailscale systemd units (staged for on-demand install) ---
-    # These are NOT installed as active units — qmanager_tailscale_mgr copies
-    # them to /lib/systemd/system/ when the user clicks "Install Tailscale".
+    # Tailscale systemd units, staged but not active: qmanager_tailscale_mgr copies them to
+    # /lib/systemd/system/ when the user clicks "Install Tailscale".
     for f in tailscaled.service tailscaled.defaults qmanager-console.service; do
         src="$SRC_SCRIPTS/etc/systemd/system/$f"
         if [ -f "$src" ]; then
@@ -1842,9 +1582,8 @@ install_backend() {
         fi
     done
 
-    # --- Upgrade existing Tailscale deployment ---
-    # If Tailscale is already installed, update the live systemd unit and staged
-    # copy so service fixes (e.g. ExecStartPost chmod) take effect on next boot.
+    # Upgrade an existing Tailscale deployment: refresh the live unit and the staged copy, so
+    # service fixes (e.g. ExecStartPost chmod) apply on next boot.
     if [ -x "$TAILSCALE_DIR/tailscaled" ] && [ -f "$LIB_DIR/tailscaled.service" ]; then
         install_file "$LIB_DIR/tailscaled.service" "$SYSTEMD_DIR/tailscaled.service" 644 \
             || warn "Failed to update live tailscaled.service"
@@ -1854,7 +1593,6 @@ install_backend() {
         info "Updated deployed tailscaled.service"
     fi
 
-    # --- Daemons and utilities ---
     local bin_count=0
     if [ -d "$SRC_SCRIPTS/usr/bin" ]; then
         for f in "$SRC_SCRIPTS/usr/bin"/*; do
@@ -1872,11 +1610,10 @@ install_backend() {
     ln -sf qmanager_atd "$qtmp" && mv -f "$qtmp" "$BIN_DIR/qcmd" \
         || die "Failed to link $BIN_DIR/qcmd"
 
-    # --- CGI endpoints ---
     if [ -d "$SRC_SCRIPTS/www/cgi-bin/quecmanager" ]; then
         install_tree "$SRC_SCRIPTS/www/cgi-bin/quecmanager" "$CGI_DIR"
-        # Defensive chmod — install_tree should already have set 755/644, but
-        # any silent mode regression here means lighttpd 500s on every request.
+        # Defensive chmod: install_tree should have set 755/644, but a silent mode regression here
+        # means lighttpd 500s on every request.
         find "$CGI_DIR" -name "*.sh" -type f -exec chmod 755 {} \;
         find "$CGI_DIR" -name "*.json" -exec chmod 644 {} \;
         local cgi_count
@@ -1884,10 +1621,9 @@ install_backend() {
         info "$cgi_count CGI scripts installed to $CGI_DIR"
     fi
 
-    # --- Console startup script ---
-    # console/ holds console.sh, which qmanager-console.service executes AS ROOT
-    # (no User= directive). Both this dir and its parent are pinned to 0755 —
-    # see the SECURITY note on $QMANAGER_ROOT at the top of this function.
+    # Console startup script. console/ holds console.sh, which qmanager-console.service runs AS ROOT
+    # (no User=). This dir and its parent are pinned to 0755; see the SECURITY note on
+    # $QMANAGER_ROOT at the top of this function.
     if [ -d "$SRC_SCRIPTS/usrdata/qmanager/console" ]; then
         install -d -o root -g root -m 0755 "$QMANAGER_ROOT/console"
         for f in "$SRC_SCRIPTS/usrdata/qmanager/console"/*; do
@@ -1899,7 +1635,6 @@ install_backend() {
         info "Console startup script installed"
     fi
 
-    # --- Systemd unit files (SimpleAdmin pattern: /lib/systemd/system/) ---
     if [ -d "$SRC_SCRIPTS/etc/systemd/system" ]; then
         # Ensure rootfs is writable (may have reverted since preflight)
         mount -o remount,rw / 2>/dev/null || true
@@ -1921,19 +1656,17 @@ install_backend() {
                 || die "Failed to install $(basename "$f")"
         done
 
-        # Copy timer units too (e.g. qmanager-auto-update.timer) — the glob
-        # above only matches *.service, so timers need their own loop or they
-        # silently never get deployed. Enablement is gated separately in
-        # enable_services() (timers.target.wants, not multi-user.target.wants).
+        # Timer units too (e.g. qmanager-auto-update.timer): the glob above matches only *.service,
+        # so timers need their own loop or they never deploy. enable_services() gates enablement
+        # (timers.target.wants).
         for f in "$SRC_SCRIPTS/etc/systemd/system"/qmanager*.timer; do
             [ -f "$f" ] || continue
             install_file "$f" "$SYSTEMD_DIR/$(basename "$f")" 644 \
                 || die "Failed to install $(basename "$f")"
         done
 
-        # Install lighttpd service file — ensures correct config path is used.
-        # Entware's default service may point to /opt/etc/lighttpd/lighttpd.conf
-        # instead of /usrdata/qmanager/lighttpd.conf where QManager's config lives.
+        # Install the lighttpd service file so it points at QManager's /usrdata/qmanager/lighttpd.conf,
+        # not Entware's default /opt/etc/lighttpd/lighttpd.conf.
         if [ -f "$SRC_SCRIPTS/etc/systemd/system/lighttpd.service" ]; then
             install_file "$SRC_SCRIPTS/etc/systemd/system/lighttpd.service" \
                 "$SYSTEMD_DIR/lighttpd.service" 644 \
@@ -1946,31 +1679,18 @@ install_backend() {
         info "Systemd units installed to $SYSTEMD_DIR"
     fi
 
-    # --- Console login-shell PATH snippet (/etc/profile.d) --------------------
-    # SSH sessions and CGI already get /opt/bin (Entware) on PATH via
-    # cgi_base.sh / the dropbear login profile. The one gap is an interactive
-    # serial/getty console LOGIN shell, which reads /etc/profile.d/*.sh but
-    # otherwise starts with the vendor's bare PATH. Cosmetic only — nothing
-    # functional depends on it — so failures here are warnings, not die().
+    # Console login-shell PATH snippet (/etc/profile.d). SSH and CGI already get /opt/bin on PATH;
+    # the gap is an interactive serial/getty login shell, which starts with the vendor's bare PATH.
+    # Cosmetic, so failures warn instead of die().
     if [ -f "$SRC_SCRIPTS/etc/profile.d/qmanager-path.sh" ]; then
-        # /etc/profile.d does not exist on stock RM520N-GL, and the vendor
-        # /etc/profile only sources it from inside `if [ -d /etc/profile.d ]` —
-        # so the directory must exist first, or the snippet is never read anyway.
-        # install_file also writes its atomic temp file *inside* the destination
-        # dir, so without this mkdir the cp fails with ENOENT. (/etc is its own
-        # always-RW UBIFS volume — no root remount is needed or helpful here.)
-        # install -d, NOT mkdir -p. This directory is a root code-execution
-        # path — /etc/profile:15 sources /etc/profile.d/*.sh — and it measured
-        # 0777 root:root on BOTH shipped devices on 2026-08-31. Cause: the
-        # install shell runs at umask 0000 (see :624), so a bare `mkdir -p`
-        # creates it 0777, and `mkdir -p` then no-ops on the existing directory
-        # forever after, carrying that mode through every OTA. Because the dir
-        # has no sticky bit, a world-writable mode lets www-data (the CGI user,
-        # so web-reachable) drop a new snippet here or replace qmanager-path.sh
-        # outright — the file's own 0644 is no defence, since unlink permission
-        # comes from the directory. It would then run as root at the next root
-        # login. install -d re-applies the mode on every run, so an OTA heals
-        # an already-affected device; mkdir -p never would.
+        # /etc/profile.d does not exist on stock RM520N-GL, and the vendor /etc/profile sources it
+        # only `if [ -d /etc/profile.d ]`, so create it first. install_file also writes its temp
+        # file inside the destination dir. (/etc is its own always-rw UBIFS volume; no remount needed.)
+        # install -d, NOT mkdir -p: /etc/profile sources /etc/profile.d/*.sh as root, and this dir
+        # measured 0777 on both shipped devices (the install shell's umask is 0000, and mkdir -p then
+        # no-ops forever). With no sticky bit, www-data (web-reachable) could drop in or replace a
+        # snippet that runs as root at the next root login, since unlink permission comes from the
+        # directory. install -d re-applies the mode every run, so an OTA heals an affected device.
         install -d -o root -g root -m 0755 /etc/profile.d 2>/dev/null || true
         if [ -d /etc/profile.d ] && install_file "$SRC_SCRIPTS/etc/profile.d/qmanager-path.sh" \
             "/etc/profile.d/qmanager-path.sh" 644; then
@@ -1981,49 +1701,33 @@ install_backend() {
         fi
     fi
 
-    # --- Sudoers (re-detect after install_dependencies may have installed sudo) ---
+    # Sudoers: re-detect, since install_dependencies may have installed sudo.
     detect_sudo
     if [ -f "$SRC_SCRIPTS/etc/sudoers.d/qmanager" ] && [ -n "$SUDOERS_DIR" ]; then
-        # install -d, not mkdir -p: this is the sudoers drop-in directory —
-        # whatever detect_sudo resolved SUDOERS_DIR to. On the RM520N-GL that
-        # is Entware's /opt/etc/sudoers.d, NOT /etc/sudoers.d, which does not
-        # exist on the device; the fix applies uniformly either way.
-        # mkdir -p honours the ambient umask and no-ops on an existing dir, so
-        # a bad mode reached once persists across every OTA forever. install -d
-        # re-applies owner/mode on EVERY run. 0750 (not 0755) — sudo itself is
-        # setuid-root so it reads the dir regardless of mode; 0750 only stops
-        # non-root users (www-data) from listing it, matching the 0700
-        # precedent already shipped for SECRETS_DIR.
+        # install -d, not mkdir -p, for the sudoers drop-in dir (whatever detect_sudo resolved
+        # SUDOERS_DIR to; on RM520N-GL Entware's /opt/etc/sudoers.d, since /etc/sudoers.d does not
+        # exist). 0750, not 0755: sudo is setuid-root and reads it regardless, and 0750 only stops
+        # non-root users (www-data) listing it, like the 0700 SECRETS_DIR.
         install -d -o root -g root -m 0750 "$SUDOERS_DIR"
         # Ensure sudoers includes the drop-in directory
         if ! grep -q "includedir.*sudoers.d" "$SUDOERS_CONF" 2>/dev/null; then
             echo "#includedir $SUDOERS_DIR" >> "$SUDOERS_CONF"
             info "Added #includedir $SUDOERS_DIR to $SUDOERS_CONF"
         fi
-        # SYNTAX-GATE the drop-in before it goes live. sudo parses the whole
-        # of sudoers.d as one unit: a single malformed line here does not
-        # disable one grant, it makes sudo reject the ENTIRE directory — which
-        # takes out every privileged CGI action at once (reboot, OTA, Tailscale,
-        # ethernet, timezone, secret writes). Installing an unvalidated file was
-        # survivable while the content was static; it is not now that grants are
-        # being added to it.
-        #
-        # Staged in the DESTINATION directory so the final `mv` is a true
-        # rename(2) on the same filesystem, and so a validation failure leaves
-        # the previously-installed (known-good) file completely untouched.
-        # Safe to stage in-place: sudo SKIPS any file in an include directory
-        # whose name contains a '.', so `qmanager.qm_stage.$$` is never parsed
-        # even if we crash before cleaning it up (same property install_file's
-        # own `.qm_install.$$` temp relies on).
+        # SYNTAX-GATE the drop-in before it goes live. sudo parses sudoers.d as one unit, so a single
+        # malformed line makes sudo reject the ENTIRE directory and takes out every privileged CGI
+        # action (reboot, OTA, Tailscale, ethernet, timezone, secret writes).
+        # Stage in the DESTINATION dir so the final `mv` is a same-filesystem rename(2) and a failed
+        # validation leaves the installed, known-good file untouched. Safe in place: sudo skips
+        # include-dir files whose name contains a '.', so `qmanager.qm_stage.$$` is never parsed even
+        # after a crash (the same property install_file's `.qm_install.$$` temp relies on).
         _sudo_stage="$SUDOERS_DIR/qmanager.qm_stage.$$"
         _sudoers_ok=0
         if install_file "$SRC_SCRIPTS/etc/sudoers.d/qmanager" "$_sudo_stage" 440; then
             chown root:root "$_sudo_stage" 2>/dev/null || true
-            # visudo lives in sbin, which is not always on PATH for this
-            # script; probe both the Entware and the system location. If the
-            # binary is genuinely absent (sudo installed without visudo) we
-            # proceed unvalidated rather than blocking the install — the
-            # pre-existing behaviour — but say so loudly.
+            # visudo lives in sbin, which is not always on PATH here; probe the Entware and system
+            # locations. If it is genuinely absent (sudo without visudo), proceed unvalidated rather
+            # than block the install, but say so loudly.
             _visudo=""
             for _c in /opt/sbin/visudo /opt/bin/visudo /usr/sbin/visudo /usr/bin/visudo; do
                 [ -x "$_c" ] && { _visudo="$_c"; break; }
@@ -2042,9 +1746,7 @@ install_backend() {
                 _sudoers_ok=1
             fi
         else
-            # Same hard failure as before this gate existed: if the file cannot
-            # even be staged, the install is broken in a way the operator must
-            # see.
+            # If the file cannot even be staged, the install is broken in a way the operator must see.
             rm -f "$_sudo_stage" 2>/dev/null || true
             die "Failed to install sudoers rules"
         fi
@@ -2066,8 +1768,7 @@ install_backend() {
         warn "Skipping sudoers rules (CGI privilege escalation will not work)"
     fi
 
-    # --- lighttpd config ---
-    # ($QMANAGER_ROOT is secured at the top of this function, before any write.)
+    # $QMANAGER_ROOT is already secured at the top of this function.
     if [ -f "$SRC_SCRIPTS/usrdata/qmanager/lighttpd.conf" ]; then
         install_file "$SRC_SCRIPTS/usrdata/qmanager/lighttpd.conf" "$LIGHTTPD_CONF" 644 \
             || die "Failed to install lighttpd.conf"
@@ -2082,17 +1783,13 @@ install_backend() {
         fi
     fi
 
-    # --- TLS certificates ---
-    # SECURITY: 0755 root:root. The private key is 0600 and lighttpd reads it
-    # while still root at startup (it drops to www-data afterwards), so www-data
-    # never needs to read the key — but it DOES need traverse+read for the
-    # public cert, which is why this is 0755 and not 0750. The bug being fixed
-    # is the world-WRITE bit: a writable certs/ let any local user delete and
-    # replace server.key/server.crt wholesale (bypassing the key's own 0600)
-    # and MITM the HTTPS admin UI.
+    # TLS certificates. SECURITY: 0755 root:root. lighttpd reads the 0600 private key as root at
+    # startup and then drops to www-data, so www-data never needs the key, but it needs traverse
+    # and read on the public cert, hence 0755 not 0750. The fix is the world-WRITE bit: a writable
+    # certs/ let any local user replace server.key/server.crt (bypassing the key's own 0600) and
+    # MITM the HTTPS admin UI.
     install -d -o root -g root -m 0755 "$CERT_DIR"
     if [ ! -f "$CERT_DIR/server.key" ]; then
-        # Generate self-signed cert if none exist
         openssl req -x509 -newkey rsa:2048 -keyout "$CERT_DIR/server.key" \
             -out "$CERT_DIR/server.crt" -days 3650 -nodes \
             -subj "/CN=QManager" 2>/dev/null
@@ -2100,115 +1797,69 @@ install_backend() {
     else
         info "TLS certs already exist"
     fi
-    # Re-assert file modes every run: the key must never be group/world
-    # readable, and the cert was shipping 0666 (world-WRITABLE) on fielded
-    # devices. Unconditional so an already-drifted device self-heals on OTA.
+    # Re-assert file modes every run: the key must not be group/world readable, and the cert
+    # shipped 0666 on fielded devices. Unconditional so a drifted device self-heals on OTA.
     [ -f "$CERT_DIR/server.key" ] && chmod 600 "$CERT_DIR/server.key"
     [ -f "$CERT_DIR/server.crt" ] && chmod 644 "$CERT_DIR/server.crt"
 
-    # --- Create required directories ---
-    # www-data (lighttpd CGI) needs write access to config dir (auth.json, profiles)
-    # and session dir (session tokens). Also needs dialout group for serial device access.
+    # Required directories. www-data (lighttpd CGI) needs write access to the config dir (auth.json,
+    # profiles) and the session dir, and the dialout group for the serial device.
     addgroup www-data dialout 2>/dev/null || true
 
-    # SECURITY: $CONF_DIR must be 0755, never group/world-writable — and the
-    # MODE matters independently of the ownership carve-out below.
-    #
-    # Why: removing or replacing a file requires write permission on its PARENT
-    # DIRECTORY, not on the file. A 0777 $CONF_DIR therefore lets ANY local
-    # user — not just the owner — unlink a file here and drop in their own,
-    # no matter what that file's own mode says. Pinning a file's mode is not a
-    # defence against a writable parent.
-    #
-    # Note what 0755 does and does not buy: it closes group and world, but
-    # www-data OWNS this directory, and 0755 grants the owner rwx. So www-data
-    # can still create, rename and unlink anything in here. That is by design —
-    # the CGI has to write auth.json, profiles/, ping_profile.json and the
-    # *_alerts.json blobs — but it means this directory can never hold a file
-    # that must be protected FROM www-data. The daemon EnvironmentFile used to
-    # try, and failed; it now lives at /etc/qmanager.env. See
-    # migrate_environment_location().
-    #
-    # This directory was previously created by mark_version_pending()'s
-    # `mkdir -p`, which honours the ambient umask and no-ops on an existing
-    # directory — so 0777 reached fielded devices and persisted across every
-    # OTA. `install -d` re-applies owner AND mode on EVERY run: one OTA
-    # self-heals a drifted device. Same reasoning as $QMANAGER_ROOT above.
+    # SECURITY: $CONF_DIR must be 0755, never group/world-writable, and the mode matters apart from
+    # the ownership carve-out below. Removing or replacing a file needs write permission on its
+    # PARENT DIRECTORY, so a 0777 $CONF_DIR lets any local user replace files here whatever their
+    # own mode.
+    # 0755 closes group and world, but www-data OWNS this directory, so it can still create,
+    # rename and unlink anything here. That is by design (the CGI writes auth.json, profiles/,
+    # ping_profile.json, *_alerts.json), but nothing that must be protected FROM www-data can live
+    # here; the daemon EnvironmentFile is at /etc/qmanager.env for that reason (see
+    # migrate_environment_location()).
+    # `install -d`, not `mkdir -p` (as in mark_version_pending()): it re-applies owner AND mode
+    # every run, so an OTA self-heals a drifted device.
     install -d -o www-data -g www-data -m 0755 "$CONF_DIR"
     install -d -o www-data -g www-data -m 0755 "$CONF_DIR/profiles"
     chown -R www-data:www-data "$CONF_DIR"
 
-    # NOTE: the daemon EnvironmentFile used to live at $CONF_DIR/environment,
-    # carved out of the blanket chown above and re-pinned root:root here. That
-    # carve-out did not work and has been REMOVED — the file now lives at
-    # /etc/qmanager.env, outside this directory entirely. See
-    # migrate_environment_location() below for the full reasoning. The short
-    # version: pinning a file root:root inside a directory www-data OWNS buys
-    # nothing, because unlinking and replacing a file needs write permission on
-    # the PARENT DIRECTORY, not the file. Worse, qmanager_setup runs a bare
-    # `chown -R www-data:www-data /etc/qmanager` on EVERY boot, so the pin only
-    # survived until the next reboot anyway. Do not reintroduce a carve-out
-    # here for any file that must not be www-data-writable — move it out of
-    # $CONF_DIR instead.
+    # NOTE: do not carve out a root:root file inside $CONF_DIR. The daemon EnvironmentFile once was,
+    # and it failed: replacing a file needs write permission on the parent, which www-data owns, and
+    # qmanager_setup runs `chown -R www-data:www-data /etc/qmanager` on every boot. A file that must
+    # not be www-data-writable belongs outside $CONF_DIR (see migrate_environment_location()).
 
-    # --- Alert secrets store (root-only, OUTSIDE $CONF_DIR) -------------------
-    # The Discord bot token and the Gmail app password used to live as plain
-    # strings inside $CONF_DIR/discord_bot.json and $CONF_DIR/email_alerts.json,
-    # both 0644 and both inside the directory www-data OWNS — so any local user
-    # could read them and www-data could rewrite them at will. As with the
-    # daemon EnvironmentFile above, no mode or ownership pin INSIDE $CONF_DIR
-    # can fix that (qmanager_setup re-runs `chown -R www-data:www-data
-    # /etc/qmanager` on every boot, and owning the parent directory beats any
-    # per-file mode). The only real fix is relocation, which is what
-    # migrate_alert_secrets() performs.
-    #
-    # 0700 root:root: only root reads these. www-data writes them exclusively
-    # through the /usr/bin/qmanager_secret_set sudoers grant, which takes the
-    # value on stdin and never on argv.
-    #
-    # `install -d`, never `mkdir -p`: mkdir -p honours the ambient umask and is
-    # a silent no-op on an existing directory, so a mode that drifted once would
-    # persist across every future OTA. install -d re-applies the mode on EVERY
-    # run, so one OTA self-heals a drifted device. The explicit chmod/chown
-    # afterwards do not assume `install -o/-g/-m` semantics are uniform, and
-    # everything here is non-fatal: an abort inside install_backend would kill
-    # an in-flight OTA with services already stopped.
+    # Alert secrets store (root-only, OUTSIDE $CONF_DIR). The Discord bot token and Gmail app
+    # password were plain strings in 0644 files inside the directory www-data owns, so any local user
+    # could read them and www-data could rewrite them. No mode or ownership pin inside $CONF_DIR can
+    # fix that (qmanager_setup re-chowns it every boot), so migrate_alert_secrets() relocates them.
+    # 0700 root:root. www-data writes them only through the /usr/bin/qmanager_secret_set sudoers
+    # grant, which takes the value on stdin, never argv.
+    # `install -d` re-applies the mode every run. The explicit chmod/chown afterwards do not assume
+    # uniform `install -o/-g/-m` semantics, and everything here is non-fatal: an abort in
+    # install_backend would kill an in-flight OTA with services stopped.
     install -d -m 0700 "$SECRETS_DIR" 2>/dev/null || warn "Could not create $SECRETS_DIR"
     if [ -d "$SECRETS_DIR" ]; then
         chown root:root "$SECRETS_DIR" 2>/dev/null || true
         chmod 0700 "$SECRETS_DIR" 2>/dev/null || true
     fi
 
-    # Custom DNS needs a www-data-owned staging dir on /dev/ubi2_0 (same volume
-    # as /etc/data/dnsmasq.conf) so the CGI can write the candidate config and
-    # the final rename into place stays atomic. install -d self-heals owner/mode
-    # on re-run, so this is safe on upgrade.
+    # Custom DNS staging dir: www-data-owned on /dev/ubi2_0 (same volume as /etc/data/dnsmasq.conf)
+    # so the CGI can write the candidate config and the final rename stays atomic. install -d
+    # self-heals owner and mode on re-run.
     install -d -o www-data -g www-data -m 0700 /etc/data/qmanager
 
-    # Runtime language-pack downloader storage (Increment B). Persistent store
-    # stays root-owned — only the qmanager_language_pack_apply root helper may
-    # write into it (see sudoers.d/qmanager). The staging dir is www-data-owned
-    # so the unprivileged download worker can extract + validate a pack there
-    # before handing the validated tree to the root helper. install -d self-
-    # heals owner/mode on re-run, so this is safe on upgrade.
-    #
-    # Both lines below use install -d. Until 2026-08-31 the packs line was a
-    # bare `mkdir -p`, and the "install -d self-heals" sentence above was true
-    # only of the staging line directly beneath it — so the store inherited the
-    # installer's umask 0000 (see :624) and measured 0777 on BOTH shipped
-    # devices, which is precisely the root-only-writer boundary this comment
-    # claims to enforce.
-    #
-    # 0755, NOT 0700: the store must stay world-READABLE. Only root writes it,
-    # but system/language-packs/list.sh is a www-data CGI that reads each
-    # <code>/_pack.json straight out of here to report what is installed.
-    # Tightening this to 0700 breaks the language-pack list endpoint.
+    # Runtime language-pack storage. The persistent store stays root-owned: only the
+    # qmanager_language_pack_apply root helper writes it (see sudoers.d/qmanager). The staging dir is
+    # www-data-owned so the unprivileged download worker can extract and validate a pack before
+    # handing it to the root helper. Both use install -d, so owner and mode self-heal on re-run; a
+    # bare `mkdir -p` here once left the store 0777 under the installer's umask 0000.
+    # 0755, NOT 0700: the store must stay world-READABLE. Only root writes it, but the www-data CGI
+    # system/language-packs/list.sh reads each <code>/_pack.json from it, and 0700 would break that
+    # endpoint.
     install -d -o root -g root -m 0755 /usrdata/qmanager/locales-packs
     install -d -o www-data -g www-data -m 0700 /usrdata/qmanager/locales-staging
 
-    # --- Migrate legacy TTL state file (one-time, non-fatal) -----------------
-    # Old path: /etc/firewall.user.ttl (root-owned, unwritable by www-data CGI)
-    # New path: /etc/qmanager/ttl_state (www-data-owned via CONF_DIR chown above)
+    # One-time, non-fatal migration of the legacy TTL state file. Old: /etc/firewall.user.ttl
+    # (root-owned, unwritable by the CGI). New: /etc/qmanager/ttl_state (www-data-owned via the
+    # $CONF_DIR chown above).
     if [ -f /etc/firewall.user.ttl ] && [ ! -f "$CONF_DIR/ttl_state" ]; then
         info "Migrating legacy TTL state from /etc/firewall.user.ttl ..."
         (
@@ -2221,11 +1872,9 @@ install_backend() {
             if [ "$old_ttl" -eq 0 ] && [ "$old_hl" -eq 0 ]; then
                 info "Legacy /etc/firewall.user.ttl had no parseable TTL/HL — leaving in place for inspection"
             else
-                # Only delete the legacy file once the new state file is
-                # confirmed written — this migration is gated on ttl_state
-                # not existing, so it never retries. Deleting unconditionally
-                # (previously a separate statement outside this check) would
-                # permanently lose the operator's TTL/HL on a write failure.
+                # Delete the legacy file only once the new state file is confirmed written. The migration
+                # is gated on ttl_state not existing, so it never retries, and deleting unconditionally
+                # would lose the operator's TTL/HL on a write failure.
                 if ttl_state_write_persisted "$old_ttl" "$old_hl"; then
                     info "Migrated TTL=$old_ttl HL=$old_hl to $TTL_STATE_FILE"
                     rm -f /etc/firewall.user.ttl || true
@@ -2242,7 +1891,7 @@ install_backend() {
     chmod 700 "$SESSION_DIR"
     mkdir -p /var/lock
 
-    # --- Config files (deploy new, don't overwrite existing) ---
+    # Config files: deploy new ones, never overwrite existing.
     if [ -d "$SRC_SCRIPTS/etc/qmanager" ]; then
         for f in "$SRC_SCRIPTS/etc/qmanager"/*; do
             [ -f "$f" ] || continue
@@ -2255,7 +1904,6 @@ install_backend() {
         done
     fi
 
-    # --- Initialize JSON config if missing ---
     if [ -f "$LIB_DIR/config.sh" ]; then
         . "$LIB_DIR/config.sh"
         qm_config_init
@@ -2264,56 +1912,43 @@ install_backend() {
         migrate_traffic_masquerade_to_full_bypass
     fi
 
-    # --- Bootstrap default ping_profile.json / migrate legacy env vars ----------
     install_ping_profile
     migrate_ping_environment
     prune_stale_ping_environment
-    # MUST stay after the two above — they are hardcoded to the OLD path and
-    # would silently no-op forever if the file moved first. See the ordering
-    # note in migrate_environment_location().
+    # MUST stay after the two above: they are hardcoded to the OLD path and would silently no-op
+    # if the file moved first. See the ordering note in migrate_environment_location().
     migrate_environment_location
     migrate_ping_targets
-    # Kept after migrate_ping_targets so the second read-modify-rename sees the
-    # first one's result. The two touch disjoint keys, so neither corrupts the
-    # other, but this order means a single OTA lands both edits on one file.
+    # After migrate_ping_targets, so the second read-modify-rename sees the first one's result.
+    # They touch disjoint keys, and this order lands both edits on one file in a single OTA.
     migrate_ping_debounce_shadow
     migrate_sim_registry
     migrate_apn_sidecars
-    # Relocates the Discord token / Gmail app password / msmtprc out of the
-    # www-data-owned $CONF_DIR into $SECRETS_DIR. Depends only on $SECRETS_DIR
-    # existing (created earlier in this function); see the ordering note in
-    # migrate_alert_secrets().
+    # Relocates the Discord token, Gmail app password and msmtprc out of $CONF_DIR into $SECRETS_DIR.
+    # Needs only $SECRETS_DIR to exist (created earlier in this function); see migrate_alert_secrets().
     migrate_alert_secrets
 
     info "Backend installed"
 }
 
-# --- Migrate watchcat.max_failures -> watchcat.fail_threshold ----------------
 
-# Split-ownership realignment: the Connection Watchdog now owns the fail
-# cadence (fail_threshold, compared against the ping daemon's raw
-# streak_fail — replaces the old max_failures double-debounce) AND the probe
-# cadence (probe_interval, propagated into ping_profile.json's interval_sec
-# by monitoring/watchdog.sh). The Connectivity Sensitivity card keeps only
-# the probe targets. Runs unconditionally on every install/OTA — mirrors
-# migrate_ping_environment's idempotent style. Three cases, each a no-op on
-# re-run:
+# The Connection Watchdog owns the fail cadence (fail_threshold, compared with the ping daemon's
+# raw streak_fail, replacing the old max_failures double-debounce) and the probe cadence
+# (probe_interval, propagated to ping_profile.json's interval_sec by monitoring/watchdog.sh); the
+# Connectivity Sensitivity card keeps only the probe targets. Runs on every install/OTA and is
+# idempotent. Cases:
 #   1. fail_threshold unset, max_failures set   -> copy value, delete old key
 #   2. fail_threshold unset, max_failures unset -> seed fail_threshold=5
 #   3. fail_threshold already set               -> just drop any leftover max_failures
-# Also seeds probe_interval=5 (the daemon's relaxed-profile default) if unset,
-# so an upgraded device gets a sane starting cadence.
+# Also seeds probe_interval=5 (the daemon's relaxed-profile default) if unset.
 migrate_watchcat_fail_threshold() {
     command -v qm_config_get >/dev/null 2>&1 || return 0
 
-    # qm_config_set/qm_config_delete (config.sh) return 1 on a jq failure —
-    # e.g. a corrupt/unparseable qmanager.conf — and this file runs under
-    # `set -e` with this function called bare from install_backend(), so an
-    # unguarded call here would abort the entire installer/OTA over a
-    # non-fatal config migration. `|| true` on each: worst case this one
-    # migration is skipped and retried next run: config.sh's writers are
-    # self-contained (temp file + gated mv), so a skip here cannot corrupt
-    # the config, only leave the old key(s) in place for the next install.
+    # qm_config_set/qm_config_delete (config.sh) return 1 on a jq failure (e.g. a corrupt
+    # qmanager.conf), and this runs under `set -e` called bare from install_backend(), so an
+    # unguarded call would abort the installer/OTA over a non-fatal migration. `|| true` on each:
+    # worst case the migration is skipped and retried next run. config.sh's writers are
+    # self-contained (temp file + gated mv), so a skip cannot corrupt the config.
     local current legacy probe_interval
     current=$(qm_config_get watchcat fail_threshold "")
     if [ -n "$current" ]; then
@@ -2337,49 +1972,33 @@ migrate_watchcat_fail_threshold() {
     fi
 }
 
-# --- Migrate traffic_masquerade -> full_bypass (Traffic Engine rename) -------
+# Renames the traffic_masquerade config section to full_bypass. The mode was renamed because the
+# old name implied a capability this platform lacks: the RM551E's nfqws spoofed the SNI, while the
+# tpws engine here only splits and reorders the real ClientHello.
 #
-# "Traffic Masquerade" was renamed "Full Bypass" because the old name described
-# a capability this platform does not have: the RM551E's nfqws rewrote the
-# outgoing ClientHello's SNI to a spoofed identity, while the tpws engine used
-# here only splits and reorders the connection's real ClientHello. The mode
-# never impersonated anything on an RM520N-GL.
+# The section must move with the name, and config.sh has no key-migration primitive:
+# qm_config_init seeds only an empty file. Without this, a deployed device keeps
+# traffic_masquerade, the renamed reader looks up full_bypass, `// empty` returns the default, and
+# a user who had the mode ON comes back from an OTA with it OFF, silently.
 #
-# The CONFIG SECTION moves with the name, and that is the part that needs this
-# function. config.sh has no key-migration primitive: qm_config_init only seeds
-# an empty file and returns early the moment $QM_CONFIG is non-empty. Every
-# already-deployed device therefore keeps its traffic_masquerade section, the
-# renamed reader looks up full_bypass, qm_config_get's `// empty` hands back the
-# caller's default, and a user who had the mode ON silently comes back from an
-# OTA with it OFF -- no error, no log line, nothing they could notice.
-#
-# Runs unconditionally on every install/OTA -- mirrors migrate_ping_environment
-# and migrate_watchcat_fail_threshold above. Four cases, each a no-op on re-run:
-#   1. full_bypass absent, traffic_masquerade present -> copy both keys over,
-#      then retire the old section
-#   2. both present (an earlier run died between the copy and the delete)
-#      -> full_bypass WINS and is left alone; only the legacy section is
-#      retired. The stale value must not revert a change the user made in
-#      between the two runs
+# Runs on every install/OTA and is idempotent, like migrate_ping_environment and
+# migrate_watchcat_fail_threshold above. Cases:
+#   1. full_bypass absent, traffic_masquerade present -> copy both keys over, then retire the old section
+#   2. both present (an earlier run died between copy and delete) -> full_bypass WINS and is left
+#      alone; only the legacy section is retired, so a change made in between is not reverted
 #   3. neither present                                -> seed full_bypass
 #   4. full_bypass present, legacy absent             -> nothing to do
 #
-# sni_domain travels with enabled: it is inert in the tpws engine but is still
-# validated, stored and published by the CGI for RM551 API-contract parity, so
-# dropping it here would be a contract change wearing a migration's clothes.
-#
+# sni_domain travels with enabled: it is inert in the tpws engine but still validated, stored and
+# published by the CGI for RM551 API-contract parity, so dropping it would change the contract.
 migrate_traffic_masquerade_to_full_bypass() {
     command -v qm_config_get >/dev/null 2>&1 || return 0
 
-    # qm_config_set/qm_config_delete_section (config.sh) return 1 on a jq
-    # failure -- e.g. a corrupt/unparseable qmanager.conf -- and this file runs
-    # under `set -e` with this function called bare from install_backend(), so
-    # an unguarded call here would abort the entire installer/OTA over a
-    # non-fatal config migration. `|| true` on each: worst case the migration
-    # is skipped and retried on the next install. config.sh's writers are
-    # self-contained (temp file + gated mv), so a skip cannot corrupt the
-    # config -- it can only leave the old section in place for the next run,
-    # which is exactly what case 2 above is written to absorb.
+    # qm_config_set/qm_config_delete_section return 1 on a jq failure, and this runs under `set -e`
+    # called bare from install_backend(), so an unguarded call would abort the installer/OTA over
+    # a non-fatal migration. `|| true` on each: worst case it is skipped and retried next install,
+    # leaving the old section for case 2 to absorb. config.sh's writers are self-contained, so a
+    # skip cannot corrupt the config.
     local current legacy_enabled legacy_sni
     current=$(qm_config_get full_bypass enabled "")
     legacy_enabled=$(qm_config_get traffic_masquerade enabled "")
@@ -2391,23 +2010,21 @@ migrate_traffic_masquerade_to_full_bypass() {
             echo "  Retired the legacy traffic_masquerade config section"
         fi
     elif [ -n "$legacy_enabled" ]; then
-        # Case 1 -- the upgrade path that carries a real device's saved state.
+        # Case 1: the upgrade path that carries a real device's saved state.
         legacy_sni=$(qm_config_get traffic_masquerade sni_domain "speedtest.net")
         qm_config_set full_bypass enabled "$legacy_enabled" || true
         qm_config_set full_bypass sni_domain "$legacy_sni" || true
         qm_config_delete_section traffic_masquerade || true
         echo "  Migrated traffic_masquerade -> full_bypass (enabled=$legacy_enabled)"
     else
-        # Case 3 -- neither section exists (a config predating the Traffic
-        # Engine entirely, or one hand-edited). Seed the defaults qm_config_init
-        # would have written.
+        # Case 3: neither section exists (a config predating the Traffic Engine, or hand-edited).
+        # Seed the defaults qm_config_init would have written.
         qm_config_set full_bypass enabled 0 || true
         qm_config_set full_bypass sni_domain "speedtest.net" || true
         echo "  Seeded full_bypass (default: disabled)"
     fi
 }
 
-# --- Bootstrap Default ping_profile.json -------------------------------------
 
 # Bootstrap default ping_profile.json on first install. Idempotent.
 install_ping_profile() {
@@ -2417,12 +2034,9 @@ install_ping_profile() {
     mkdir -p /etc/qmanager
     if [ ! -f "$target" ]; then
         if [ -f "$source_file" ]; then
-            # This file runs under `set -e` and install_ping_profile is
-            # called bare from install_backend() — a `cp` failure (e.g. disk
-            # full on /etc/qmanager's UBIFS volume) would otherwise abort the
-            # whole installer/OTA over a missing default profile, which the
-            # ping daemon can tolerate (it has in-code defaults) far better
-            # than a half-finished install can.
+            # install_ping_profile is called bare under `set -e`, so a `cp` failure (e.g. disk full)
+            # would abort the whole installer/OTA. The ping daemon has in-code defaults and tolerates a
+            # missing profile better than a half-finished install.
             if cp "$source_file" "$target" 2>/dev/null; then
                 chmod 644 "$target"
                 echo "  Installed default ping profile (relaxed)"
@@ -2437,52 +2051,36 @@ install_ping_profile() {
     fi
 }
 
-# --- Migrate Legacy Ping Targets to the Four-Slot ICMP Chain -----------------
 
-# The ping daemon's target shape has changed twice. It started on HTTP probes
-# (target_1/target_2 URLs, e.g. "http://cp.cloudflare.com/"), moved to a
-# two-slot ICMP pair (target_ipv4/target_ipv6), and now runs a FOUR-leg chain
-# in a fixed probe order:
+# Rewrites a legacy ping target shape to the four-slot ICMP chain, probed in this order:
+# target_host_1, target_host_2, target_ip_1, target_ip_2. The two hostname legs come first (the
+# resolver picks the address family); the two IPv4 literals are the DNS-independent fallback. The
+# shape was once HTTP probes (target_1/target_2), then a two-slot ICMP pair (target_ipv4/target_ipv6).
 #
-#     target_host_1  target_host_2  target_ip_1  target_ip_2
-#
-# The two hostname legs come first (the resolver, not a config key, picks the
-# address family) and the two IPv4 literals are the DNS-independent fallback.
-#
-# config.sh has no key-migration primitive and this file is only ever SEEDED
-# when absent, so an already-deployed device keeps its old shape forever unless
-# this rewrites it. What carries across:
-#
-#   * target_ipv4 -> target_ip_1. It is the one legacy value that still means
-#     something: an IPv4 literal moving into an IPv4-literal slot. Reseeding
-#     the default here would silently discard a target the user chose.
+# config.sh has no key-migration primitive and the file is only SEEDED when absent, so a deployed
+# device would keep its old shape without this. What carries across:
+#   * target_ipv4 -> target_ip_1, the one legacy value that still means something. Reseeding the
+#     default would discard a user's choice.
 #   * Every other new slot is seeded from the documented default.
-#   * target_ipv6 is deleted (the family question moved to the resolver) and
-#     intercept_secs with it (no reader in shipped code, and none possible
-#     under a binary reachable/not-reachable verdict). The stale HTTP
-#     target_1/target_2 keys go too.
-#   * profile / interval_sec / fail_secs / recover_secs / history_secs are
-#     merged INTO, never rebuilt, so the daemon's own tuning survives. (The
-#     debounce triple is separately retired by migrate_ping_debounce_shadow()
-#     below when it is still the untouched seeded 15/10/300.)
+#   * target_ipv6 is deleted (the resolver decides the family), and intercept_secs with it (no
+#     reader is possible under a binary reachable/not-reachable verdict), plus the stale HTTP
+#     target_1/target_2.
+#   * profile / interval_sec / fail_secs / recover_secs / history_secs are merged INTO, never
+#     rebuilt, so the daemon's tuning survives. (migrate_ping_debounce_shadow() below retires the
+#     debounce triple if it is still the untouched seeded 15/10/300.)
 #
-# The gate is a NON-EMPTY target_host_1, not the absence of a legacy key: a
-# fresh install seeded from the new ping_profile.json carries no legacy key at
-# all and must not be treated as unmigrated. That also makes a re-fire on the
-# next OTA a byte-for-byte no-op, so a target the user changed AFTER migrating
-# is never reseeded.
+# The gate is a NON-EMPTY target_host_1, not the absence of a legacy key: a fresh install carries
+# no legacy key and must not count as unmigrated. This also makes a re-fire on the next OTA a
+# no-op, so a target the user changed after migrating is never reseeded.
 migrate_ping_targets() {
     local target="/etc/qmanager/ping_profile.json"
     [ -f "$target" ] || return 0
     command -v jq >/dev/null 2>&1 || return 0
 
-    # The gate tests for a NON-EMPTY target_host_1, not merely its presence.
-    # `has()` would call a config carrying `"target_host_1": ""` migrated and
-    # leave the device probing an empty slot forever; an empty value is
-    # indistinguishable from an absent one for every reader downstream, all of
-    # which test with -n. Re-firing on that shape reseeds the default, which is
-    # strictly better, and idempotency still holds because the value written is
-    # never empty.
+    # The gate tests for a NON-EMPTY target_host_1. `has()` would treat `"target_host_1": ""` as
+    # migrated and leave the device probing an empty slot; readers all test with -n, so empty equals
+    # absent. Re-firing on that shape reseeds the default, and idempotency holds because the
+    # written value is never empty.
     local has_new
     has_new=$(jq -r '(.target_host_1 // "") != ""' "$target" 2>/dev/null)
 
@@ -2491,31 +2089,23 @@ migrate_ping_targets() {
     fi
 
     echo "  Migrating ping_profile.json to the four-slot ICMP probe chain..."
-    # Temp file MUST live in the destination directory (/etc/qmanager), not a
-    # bare `mktemp` (which lands in /tmp): mv is only atomic (rename(2))
-    # within one filesystem, and /tmp is tmpfs while /etc is UBIFS — a
-    # cross-filesystem mv silently degrades to copy+unlink. That matters here
-    # for two reasons: (1) crash-atomicity against power loss mid-write on
-    # flash, and (2) lighttpd (and its CGI, settings/ping_profile.sh and
-    # monitoring/watchdog.sh) is NOT stopped during an OTA, so there IS a live
-    # concurrent writer for this specific file. Note this does not fully
-    # close that race: no lock is held on either side, so an atomic rename
-    # only turns a torn read into a lost update if the CGI writes between our
-    # read and our rename — out of scope here, no locking added.
+    # Temp file MUST live in the destination dir (/etc/qmanager), not a bare `mktemp` in /tmp: mv is
+    # atomic (rename(2)) only within one filesystem, and /tmp is tmpfs while /etc is UBIFS, so a
+    # cross-filesystem mv degrades to copy+unlink. That matters for crash-atomicity on flash, and
+    # because lighttpd (its CGI settings/ping_profile.sh and monitoring/watchdog.sh) is NOT stopped
+    # during an OTA, so there is a live concurrent writer. This does not close that race (no locks
+    # on either side): a CGI write between our read and rename is lost, which is out of scope here.
     local tmp
     tmp=$(mktemp /etc/qmanager/.ping_profile.json.XXXXXX) || {
         echo "  WARNING: failed to create temp file for ping_profile.json migration — skipping" >&2
         return 0
     }
-    # A legacy target_ipv4 is carried into target_ip_1; every other slot falls
-    # back to its documented default, one key at a time.
-    #
-    # `//` alone is NOT enough for the fallbacks: jq substitutes only on null
-    # and false, so a legacy `"target_ipv4": ""` would be carried through as
-    # `"target_ip_1": ""` and persisted to disk. Every runtime reader tests
-    # with -n so nothing breaks, but the file on the device would be wrong and
-    # a maintainer reading it would be misled. `nz` turns an empty string into
-    # `empty`, which `//` then does substitute for.
+    # A legacy target_ipv4 is carried into target_ip_1; every other slot falls back to its documented
+    # default, one key at a time.
+    # `//` alone is not enough: jq substitutes only on null and false, so a legacy
+    # `"target_ipv4": ""` would be written as `"target_ip_1": ""`. Readers test with -n so nothing
+    # breaks, but the file would mislead a maintainer. `nz` turns an empty string into `empty`,
+    # which `//` does substitute.
     if jq \
         --arg h1 "cloudflare.com" \
         --arg h2 "google.com" \
@@ -2532,15 +2122,11 @@ migrate_ping_targets() {
          | del(.target_1)
          | del(.target_2)' \
         "$target" > "$tmp" 2>/dev/null; then
-        # Set mode AND owner on the temp file BEFORE the rename: BusyBox
-        # mktemp creates 0600 root:root, and mv carries both mode and owner
-        # to the destination. A chmod-after-mv (the old code) leaves a
-        # 0600-root window AND silently flips this file from
-        # www-data:www-data back to root:root on every run where the legacy
-        # gate fires — install_backend() chowns /etc/qmanager to
-        # www-data:www-data earlier in the same function, so www-data is the
-        # intended steady state. `|| true` on chown: a missing www-data user
-        # must not abort the install.
+        # Set mode AND owner on the temp file BEFORE the rename: BusyBox mktemp creates 0600 root:root
+        # and mv carries both to the destination, so chmod-after-mv leaves a 0600 window and flips the
+        # file from www-data:www-data to root:root. www-data is the intended steady state, since
+        # install_backend() chowns /etc/qmanager to it earlier. `|| true` on chown: a missing
+        # www-data user must not abort the install.
         chmod 644 "$tmp"
         chown www-data:www-data "$tmp" 2>/dev/null || true
         if mv "$tmp" "$target"; then
@@ -2555,24 +2141,18 @@ migrate_ping_targets() {
     fi
 }
 
-# --- Drop the seeded debounce triple that shadowed the profile table ---------
-# Until 2026-09-02 the seeded ping_profile.json carried fail_secs / recover_secs
-# / history_secs as literal values. qmanager_ping's resolve_profile() lets a
-# per-field JSON value OVERRIDE the profile table, so those three seeded keys
-# shadowed the table on every device: switching the profile from relaxed to
-# sensitive or quiet changed the probe cadence and nothing else — the debounce
-# windows stayed at the seeded 15/10/300 whatever the user picked.
+# The seeded ping_profile.json used to carry fail_secs / recover_secs / history_secs as literals.
+# qmanager_ping's resolve_profile() lets a per-field JSON value override the profile table, so on
+# every device those keys shadowed it: changing the profile (relaxed, sensitive, quiet) altered the
+# probe cadence but left the debounce windows at the seeded 15/10/300.
 #
-# The seed no longer writes them, so a fresh install obeys the table. This
-# brings a deployed device to the same place by deleting the three keys, but
-# ONLY when all three still hold the exact old seeded triple — that is the
-# fingerprint of "nobody ever touched this". Any other combination means
-# somebody hand-edited the file and their values are kept, matching
-# migrate_ping_targets()'s rule about never discarding a chosen value.
+# The seed no longer writes them. This deletes the three keys from a deployed device, but ONLY when
+# all three still hold the exact old seeded triple, the fingerprint of an untouched file. Any other
+# combination was hand-edited and is kept, matching migrate_ping_targets()'s rule of never
+# discarding a chosen value.
 #
-# Idempotent: after a successful run the keys are gone, so the gate below sees
-# `false` and returns. No UI writes these keys (settings/ping_profile.sh names
-# them only to say it leaves them alone), so there is no writer to race.
+# Idempotent: after a run the keys are gone and the gate returns early. No UI writes these keys
+# (settings/ping_profile.sh names them only to leave them alone), so there is no writer to race.
 migrate_ping_debounce_shadow() {
     local target="/etc/qmanager/ping_profile.json"
     [ -f "$target" ] || return 0
@@ -2585,9 +2165,8 @@ migrate_ping_debounce_shadow() {
 
     echo "  Dropping the seeded debounce keys so the profile table governs..."
     local tmp
-    # Same-filesystem mktemp, chmod+chown before the rename — see the long
-    # rationale in migrate_ping_targets() above; /etc is UBIFS, /tmp is tmpfs,
-    # and lighttpd's CGI is a live concurrent writer of this same file.
+    # Same-filesystem mktemp, chmod+chown before the rename; see migrate_ping_targets() above
+    # (/etc is UBIFS, /tmp is tmpfs, and lighttpd's CGI is a live writer of this file).
     tmp=$(mktemp /etc/qmanager/.ping_profile.json.XXXXXX) || {
         echo "  WARNING: failed to create temp file for ping_profile.json debounce migration — skipping" >&2
         return 0
@@ -2608,36 +2187,28 @@ migrate_ping_debounce_shadow() {
     fi
 }
 
-# --- Migrate APN Sidecars from /usrdata/qmanager to /etc/qmanager ------------
 
-# The two APN sidecars (apn_names.json — the per-CID profile-name map; and
-# apn_setting.json — the WS6 single-APN record) used to live in
-# /usrdata/qmanager. That directory is pinned 0755 root:root for security (the
-# root-run qmanager-console.service executes ttyd from a subdirectory, so a
-# writable parent is a root-escalation path), and BOTH writers of these files
-# run as www-data: cellular/apn.sh is CGI, and qmanager_profile_apply is
-# spawned WITHOUT sudo by profiles/apply.sh on the UI path. Creating a file
-# needs write permission on the parent directory, so both writers' atomic
-# tmp+rename silently no-opped and the settings never persisted.
+# Moves the two APN sidecars (apn_names.json, the per-CID profile-name map, and apn_setting.json,
+# the single-APN record) from /usrdata/qmanager to /etc/qmanager. /usrdata/qmanager is pinned
+# 0755 root:root (the root qmanager-console.service runs ttyd from a subdirectory, so a writable
+# parent is a root-escalation path), but BOTH writers run as www-data: cellular/apn.sh is CGI, and
+# qmanager_profile_apply is spawned without sudo by profiles/apply.sh. Creating a file needs write
+# permission on the parent, so their atomic tmp+rename silently failed and settings never persisted.
 #
-# They now live in /etc/qmanager, which install_backend() already owns as
-# www-data:www-data. Nothing root sources or executes from there, so this adds
-# no privilege surface — these are inert JSON blobs read only via jq.
+# /etc/qmanager is already owned by www-data and root sources nothing from it, so this adds no
+# privilege surface: these are inert JSON blobs read only via jq.
 #
-# Migration is needed, not merely tidy: apn_setting.json shipped while
-# /usrdata/qmanager was still 0777, so devices installed in that window carry
-# a real file with real user data. apn_names.json is older still and is known
-# to exist in the field (see the orphan-cleanup note in uninstall_rm520n.sh).
+# The migration is needed, not tidy: apn_setting.json shipped while /usrdata/qmanager was 0777, so
+# devices installed then carry real user data, and apn_names.json is older and exists in the field
+# (see the orphan-cleanup note in uninstall_rm520n.sh).
 #
-# Idempotent: no-op when the source is absent or the destination already
-# exists, so re-running an install or OTA never clobbers newer state.
+# Idempotent: no-op when the source is absent or the destination exists, so a rerun never clobbers
+# newer state.
 #
-# Never aborts the installer: called bare from install_backend() under `set -e`,
-# after stop_services() has already torn every qmanager service down, so every
-# failure path must warn and continue rather than return non-zero. The original
-# is unlinked only after the copy AND the rename have both succeeded — a failure
-# leaves the old file exactly where it was, still readable, rather than losing
-# the user's APN settings.
+# Never aborts the installer: called bare from install_backend() under `set -e` after
+# stop_services() has torn every service down, so every failure path warns and continues. The
+# original is unlinked only after the copy AND rename both succeed, so a failure leaves it readable
+# instead of losing the user's APN settings.
 migrate_apn_sidecars() {
     local f src dst tmp
     for f in apn_names.json apn_setting.json; do
@@ -2646,68 +2217,48 @@ migrate_apn_sidecars() {
 
         [ -f "$src" ] || continue
 
-        # Guard the pathological case BEFORE anything else touches $src.
-        # Nothing in this tree ever creates a directory at $dst — the two
-        # writers (cellular/apn.sh, qmanager_profile_apply) only ever mkdir the
-        # PARENT — but if one existed it would poison both checks below. `[ -e ]`
-        # would read it as "already migrated" and delete the original outright,
-        # while falling through is worse still: `mv file dir` does not fail, it
-        # moves the file INSIDE the directory where nothing reads it, returns 0,
-        # and the unlink would then run believing the rename succeeded. Bail out
-        # and keep $src instead. Same guard, same reason, as
-        # migrate_environment_location() below.
+        # Guard the pathological case BEFORE anything touches $src. Nothing here creates a directory at
+        # $dst, but if one existed `[ -e ]` would read it as "already migrated" and delete the
+        # original, and falling through is worse: `mv file dir` succeeds by moving the file INSIDE the
+        # directory where nothing reads it, and the unlink would then run. Bail out and keep $src.
+        # Same guard as migrate_environment_location() below.
         if [ -d "$dst" ]; then
             echo "  WARNING: $dst exists and is a directory — skipping migration of $f, leaving $src in place" >&2
             continue
         fi
 
-        # `-f`, not `-e`: only a regular file counts as already-migrated, so the
-        # unlink below can never be reached by a non-file squatting on $dst.
+        # `-f`, not `-e`: only a regular file counts as migrated, so the unlink below is never reached
+        # by a non-file at $dst.
         if [ -f "$dst" ]; then
-            # Already migrated on an earlier run; drop the stale original so a
-            # later reader can never pick up the abandoned copy.
+            # Already migrated on an earlier run; drop the stale original so no reader picks up the
+            # abandoned copy.
             rm -f "$src" 2>/dev/null || true
             continue
         fi
 
         echo "  Migrating $src -> $dst ..."
-        # Temp file MUST live in the DESTINATION directory. /usrdata and /etc
-        # are separate UBIFS volumes, so a direct `mv` across them is not
-        # rename(2) — it degrades to copy+unlink and loses crash-atomicity on
-        # flash. Same reasoning as migrate_ping_targets() above; lighttpd is
-        # not stopped during an OTA, so a concurrent CGI reader is possible.
+        # Temp file MUST live in the DESTINATION dir. /usrdata and /etc are separate UBIFS volumes, so a
+        # direct `mv` across them is not rename(2) and loses crash-atomicity. As in
+        # migrate_ping_targets() above; lighttpd is not stopped during an OTA.
         tmp=$(mktemp /etc/qmanager/.${f}.XXXXXX) || {
             echo "  WARNING: failed to create temp file for $f migration — skipping" >&2
             continue
         }
         if cat "$src" > "$tmp" 2>/dev/null; then
-            # Mode AND owner set BEFORE the rename: BusyBox mktemp creates
-            # 0600 root:root and mv carries both across, which would leave the
-            # file unreadable and unwritable by the www-data CGI that owns it.
-            # Both guarded, not just the chown: a bare `chmod` here would abort
-            # the whole in-flight OTA under `set -e` — after stop_services() has
-            # torn every service down — which is exactly what this function's
-            # header promises it will never do. Degrading is safe and
-            # self-healing: the file lands 0600, but the chown below (and
-            # qmanager_setup's `chown -R www-data:www-data /etc/qmanager` on
-            # every boot, qmanager_setup:139) makes www-data the owner, and
-            # www-data is the ONLY reader/writer — cellular/apn.sh is CGI and
-            # qmanager_profile_apply is spawned without sudo. So 0600 www-data
-            # is functionally equivalent here; nothing else needs the read bit.
+            # Mode AND owner BEFORE the rename: BusyBox mktemp creates 0600 root:root and mv carries both
+            # across, which would leave the file unusable by the www-data CGI that owns it. Both are
+            # guarded: a bare `chmod` would abort the in-flight OTA under `set -e`, which this function
+            # promises never to do. Degrading is safe: the file lands 0600, but the chown below (and
+            # qmanager_setup's per-boot `chown -R www-data:www-data /etc/qmanager`) makes www-data the
+            # owner, and www-data is the only reader and writer, so nothing else needs the read bit.
             chmod 644 "$tmp" 2>/dev/null || true
             chown www-data:www-data "$tmp" 2>/dev/null || true
-            # The rename is guarded and the original is unlinked ONLY inside the
-            # success branch. General rule, and the reason this function had a
-            # data-loss bug: an unlink of the LAST REMAINING COPY must live
-            # inside the success branch of whatever created the new copy — never
-            # as a sibling statement after it. A bare `mv` here was doubly wrong:
-            # on a genuine failure it would abort the whole in-flight OTA under
-            # `set -e`, after stop_services() has torn every service down (this
-            # function is called bare from install_backend(), so it must never
-            # return non-zero — see the same convention at the top of
-            # migrate_sim_registry()); and on the `mv file dir` case it returns 0
-            # while doing the wrong thing, which no exit-status check can catch —
-            # hence the [ -d "$dst" ] guard above as well.
+            # The rename is guarded and the original is unlinked ONLY inside the success branch. Rule:
+            # unlinking the LAST COPY must live inside the success branch of whatever created the new
+            # copy, never as a sibling statement after it. A bare `mv` was wrong twice: a real failure
+            # would abort the in-flight OTA under `set -e` (this function is called bare, so it must
+            # never return non-zero; see migrate_sim_registry()), and `mv file dir` returns 0 while
+            # doing the wrong thing, which no exit-status check catches, hence the [ -d "$dst" ] guard.
             if mv "$tmp" "$dst"; then
                 rm -f "$src" 2>/dev/null || true
                 echo "  Migrated $f to /etc/qmanager"
@@ -2722,58 +2273,42 @@ migrate_apn_sidecars() {
     done
 }
 
-# --- Seed SIM Registry from Legacy known_iccids ------------------------------
 
-# The "New SIM detected" banner used to be dismissed via browser localStorage.
-# The new /etc/qmanager/sim_registry.json (root:root 0644, one object per
-# ICCID) replaces that with a server-side record, filled in going forward by
-# the poller (carrier/phone_number) and the sim_registry CGI (dismissed).
+# Seeds /etc/qmanager/sim_registry.json (root:root 0644, one object per ICCID) from the legacy
+# known_iccids file (newline-delimited bare ICCIDs, see sim_db.sh). The registry replaces a
+# browser-localStorage dismissal of the "New SIM detected" banner with a server-side record, which
+# the poller (carrier/phone_number) and the sim_registry CGI (dismissed) fill in.
 #
-# On an existing device, /etc/qmanager/known_iccids (newline-delimited bare
-# ICCIDs, see sim_db.sh) already lists every SIM the device has seen and the
-# user has implicitly acknowledged — being a member of that set IS the prior
-# acknowledgement. So each line is seeded as dismissed:true to avoid re-firing
-# the banner for every already-known SIM on the first boot after upgrade.
-# carrier/phone_number are seeded empty (unknown for historical entries — the
-# poller fills them in for the active SIM on its next cycle) and first_seen is
-# seeded null (there is no recorded add-time for these legacy entries; do NOT
-# fabricate one from install time or the file's mtime, which only reflects the
-# LAST add, not the first).
+# Every known ICCID has already been acknowledged by the user, so each is seeded dismissed:true to
+# avoid re-firing the banner after upgrade. carrier and phone_number are seeded empty (the poller
+# fills them for the active SIM), and first_seen is seeded null: legacy entries have no recorded
+# add-time, and the file's mtime reflects only the LAST add, so do not fabricate one.
 #
-# Idempotent via a CONTENT check (missing-keys backfill), not an existence
-# gate. It used to gate on existence alone, which turned a one-release bug into
-# a permanent one: the original seed trimmed with jq's gsub(), which aborts on
-# this platform (see the ONIGURUMA note below), so the file got created lazily
-# by sim_registry_refresh_active()'s auto-vivify with only the ACTIVE SIM in it.
-# An existence gate then meant no later install could ever repair that — the
-# same trap as "fixing" a bad chmod by deleting the line (see
-# docs/reference/qmanager-independence.md): a fix that never revisits the drifted
-# state is not a fix. So this now adds records for known_iccids entries that have
-# NO record at all, and is strictly ADDITIVE — an existing record is never
-# modified, so a real "new SIM" record (first_seen set, dismissed false) and a
-# user's dismissal both survive untouched. If nothing is missing it writes
-# nothing, which also keeps it from clobbering a concurrent CGI write in the
-# common case (lighttpd is NOT stopped during an OTA, unlike the poller).
-# NOTE: this function is called BARE (not inside an if/&&/||) from
-# install_backend(), and this whole file runs under `set -e` (see top of
-# file). A non-zero return here would abort the entire installer/OTA
-# mid-flight — after stop_services() has already torn down every qmanager
-# service, with no rollback. A failed seed is recoverable (the poller/CGI
-# recreate sim_registry.json records lazily as the SIM is re-observed), but a
-# half-finished install is not. So every failure path below warns to stderr
-# and returns 0, matching every sibling migration function in this file.
+# Idempotent via a CONTENT check (backfill of missing records), not an existence gate. An existence
+# gate was a permanent bug: the original seed used jq's gsub(), which aborts on this platform (see
+# the ONIGURUMA note below), so sim_registry_refresh_active() auto-vivified the file with only the
+# ACTIVE SIM, and the gate then kept any later install from repairing it. A fix that never revisits
+# the drifted state is not a fix (cf. docs/reference/qmanager-independence.md). So this adds records
+# only for known_iccids entries with NO record, and is strictly ADDITIVE: existing records (a real
+# "new SIM" record, a user's dismissal) are never modified. If nothing is missing it writes nothing,
+# which also avoids clobbering a concurrent CGI write (lighttpd is NOT stopped during an OTA, unlike
+# the poller).
+#
+# Called BARE from install_backend() under `set -e`, so a non-zero return would abort the
+# installer/OTA after stop_services() with no rollback. A failed seed is recoverable (the poller and
+# CGI recreate records as the SIM is re-observed), a half-finished install is not, so every failure
+# path warns to stderr and returns 0, like every sibling migration here.
 migrate_sim_registry() {
     local target="/etc/qmanager/sim_registry.json"
     local source_file="/etc/qmanager/known_iccids"
     command -v jq >/dev/null 2>&1 || return 0
-    # Config dir must exist — the in-dir mktemp below depends on it.
+    # Config dir must exist: the in-dir mktemp below depends on it.
     [ -d /etc/qmanager ] || return 0
     # Nothing to seed from, and nothing to repair.
     [ -f "$source_file" ] || return 0
 
-    # Load any existing registry. A target that exists but does not parse is
-    # left strictly alone: it may be a partial CGI write we'd rather not
-    # overwrite, and destroying a user's dismissal state is worse than skipping.
+    # Load any existing registry. A target that exists but does not parse is left alone: it may be a
+    # partial CGI write, and destroying a user's dismissal state is worse than skipping.
     local existing='{}'
     if [ -f "$target" ]; then
         existing=$(jq -c '.' "$target" 2>/dev/null) || {
@@ -2782,15 +2317,11 @@ migrate_sim_registry() {
         }
         [ -n "$existing" ] || existing='{}'
     fi
-    # NO jq regex functions anywhere below. Entware's jq on RM520N-GL (1.7.1) is
-    # built WITHOUT the ONIGURUMA regex library, so gsub/sub/test/match/capture
-    # all abort at runtime with "jq was compiled without ONIGURUMA regex
-    # library". `jq -n builtins` still LISTS gsub/2, so `builtins` is NOT a
-    # usable capability probe — only actually calling one reveals the gap.
-    # Trimming is done by `tr` before jq sees the data: known_iccids lines are
-    # bare ICCIDs (line format frozen — see sim_db.sh), so deleting every
-    # space/tab/CR is equivalent to trimming each line, and also strips CRLF if
-    # the file was ever touched by a Windows editor.
+    # NO jq regex functions below. Entware's jq on RM520N-GL (1.7.1) is built WITHOUT ONIGURUMA, so
+    # gsub/sub/test/match/capture abort at runtime, while `jq -n builtins` still LISTS gsub/2, so it is
+    # not a usable capability probe. Trim with `tr` before jq: known_iccids lines are bare ICCIDs
+    # (format frozen, see sim_db.sh), so deleting every space/tab/CR equals trimming each line, and
+    # also strips CRLF.
     local missing
     missing=$(tr -d ' \t\r' < "$source_file" | jq -R -s --argjson existing "$existing" '
         [ split("\n")[]
@@ -2807,26 +2338,20 @@ migrate_sim_registry() {
     esac
 
     echo "  Backfilling sim_registry.json with $missing SIM(s) from known_iccids..."
-    # Temp file MUST live in the destination directory: mv is only atomic
-    # (rename(2)) within one filesystem, and /tmp is tmpfs while /etc is UBIFS.
-    # A cross-filesystem mv degrades to copy+unlink, leaving a window where the
-    # destination exists half-written. Note this atomicity is what bounds the
-    # residual race with a CGI dismissal write (lighttpd is never stopped during
-    # an OTA): a concurrent write can be LOST here, but the file cannot be
-    # corrupted, and this branch only runs when a record is genuinely missing.
+    # Temp file MUST live in the destination dir: mv is atomic only within one filesystem (/tmp is
+    # tmpfs, /etc is UBIFS), and a cross-filesystem mv can leave the destination half-written. This
+    # atomicity bounds the residual race with a CGI dismissal write: it can be LOST, but the file
+    # cannot be corrupted, and this branch runs only when a record is genuinely missing.
     local tmp
     tmp=$(mktemp /etc/qmanager/.sim_registry.json.XXXXXX) || {
         echo "  WARNING: failed to create temp file for sim_registry.json seed — skipping" >&2
         return 0
     }
-    # Seed a stub for every known ICCID, then let any EXISTING record win
-    # outright. `+` on objects is a shallow, right-hand-wins merge, which is
-    # exactly the semantics wanted: a key present in $existing replaces the
-    # seeded stub WHOLESALE, so an existing record is never partially patched
-    # and a field the poller/CGI deliberately left absent is never resurrected.
-    # Do NOT use `*` here — it deep-merges and would reach inside live records.
-    # stderr is captured, NOT discarded: the previous `2>/dev/null` is exactly
-    # what hid the ONIGURUMA failure behind a generic warning on a live install.
+    # Seed a stub for every known ICCID, then let any EXISTING record win. `+` on objects is a shallow,
+    # right-hand-wins merge, so a key in $existing replaces the stub wholesale: no record is partly
+    # patched, and a field the poller/CGI left absent is not resurrected. Do NOT use `*`, which
+    # deep-merges into live records. stderr is captured, not discarded: `2>/dev/null` once hid the
+    # ONIGURUMA failure behind a generic warning.
     local jq_err
     jq_err=$(tr -d ' \t\r' < "$source_file" | jq -R -s --argjson existing "$existing" '
         split("\n")
@@ -2843,22 +2368,15 @@ migrate_sim_registry() {
         echo "  WARNING: failed to seed sim_registry.json from known_iccids: ${jq_err:-unknown error}" >&2
         return 0
     }
-    # chmod BEFORE the rename: mktemp creates 0600, so chmod-after would leave a
-    # window where the live file is root-only and www-data's CGI cannot read it.
-    # Both of these are guarded rather than bare: a bare failure under `set -e`
-    # would abort the in-flight OTA, which is exactly what this function's header
-    # comment promises it will never do.
+    # chmod BEFORE the rename: mktemp creates 0600, so chmod-after would leave the live file root-only
+    # for a moment, unreadable to www-data's CGI. Both are guarded, since a bare failure under
+    # `set -e` would abort the in-flight OTA.
     chmod 644 "$tmp" 2>/dev/null || true
-    # Owner must be set on the TEMP too, for the same reason as the mode: `mv`
-    # carries owner as well as mode across a rename. The blanket
-    # `chown -R www-data:www-data "$CONF_DIR"` runs earlier in install_backend()
-    # than this function, so a root:root temp would silently DOWNGRADE a live
-    # www-data-owned registry. sim_registry.json genuinely has a www-data
-    # writer — the dismiss/undismiss CGI, via sim_registry.sh — so www-data
-    # ownership is correct here, and that is exactly why this file belongs in
-    # $CONF_DIR while the daemon EnvironmentFile (no www-data writer, and a
-    # root-escalation path if it had one) does not. See
-    # migrate_environment_location().
+    # Set the owner on the TEMP too: `mv` carries owner across a rename, and the blanket
+    # `chown -R www-data:www-data "$CONF_DIR"` ran earlier in install_backend(), so a root:root temp
+    # would DOWNGRADE a live www-data-owned registry. sim_registry.json has a www-data writer (the
+    # dismiss/undismiss CGI, via sim_registry.sh), so www-data ownership is right, unlike the daemon
+    # EnvironmentFile (no www-data writer; see migrate_environment_location()).
     chown www-data:www-data "$tmp" 2>/dev/null || true
     if ! mv "$tmp" "$target"; then
         rm -f "$tmp"
@@ -2869,11 +2387,10 @@ migrate_sim_registry() {
     echo "  Seeded $target with ${count:-0} entries from known_iccids"
 }
 
-# --- Migrate Legacy Ping Environment -----------------------------------------
 
-# Migrate old cycle-count env vars in /etc/qmanager/environment to time-based.
-# Old: FAIL_THRESHOLD=3 (cycles)  ->  New: FAIL_SECS=15 (seconds, assuming 5s probe interval)
-# Idempotent: re-running on already-migrated file is a no-op.
+# Migrates old cycle-count env vars in /etc/qmanager/environment to time-based ones
+# (FAIL_THRESHOLD=3 cycles -> FAIL_SECS=15, assuming a 5s probe interval). Idempotent: a rerun on a
+# migrated file is a no-op.
 migrate_ping_environment() {
     local env_file="/etc/qmanager/environment"
     [ -f "$env_file" ] || return 0
@@ -2897,23 +2414,15 @@ migrate_ping_environment() {
     fi
 
     local backup="${env_file}.pre-rust-ping.bak"
-    # `|| true`: this file runs under `set -e` and migrate_ping_environment
-    # is called bare from install_backend() — a backup-copy failure (e.g.
-    # disk full) must not abort the whole installer/OTA over a best-effort
-    # safety copy; the migration below still proceeds without one.
+    # `|| true`: this is called bare under `set -e`, and a backup-copy failure (e.g. disk full) must
+    # not abort the installer/OTA over a best-effort copy.
     cp "$env_file" "$backup" 2>/dev/null || echo "  WARNING: failed to back up $env_file to $backup" >&2
 
-    # Temp file MUST live in the destination directory (/etc/qmanager), not a
-    # bare `mktemp` (which lands in /tmp): mv is only atomic (rename(2))
-    # within one filesystem, and /tmp is tmpfs while /etc is UBIFS — a
-    # cross-filesystem mv silently degrades to copy+unlink. The concern here
-    # is crash-atomicity, not a concurrent reader: /etc/qmanager/environment
-    # is the systemd EnvironmentFile= for four units (qmanager-poller,
-    # qmanager-ping, qmanager-watchcat, qmanager-discord), and stop_services()
-    # has already stopped all of them by the time install_backend() runs
-    # this migration — but a power loss mid-copy on flash can still leave the
-    # file truncated, and a torn EnvironmentFile means those daemons silently
-    # start with missing env vars on next boot.
+    # Temp file MUST live in the destination dir (/etc/qmanager): mv is atomic only within one
+    # filesystem, and /tmp is tmpfs while /etc is UBIFS. The concern is crash-atomicity, not a
+    # concurrent reader: this file is the systemd EnvironmentFile= for four units (qmanager-poller,
+    # -ping, -watchcat, -discord), already stopped by stop_services(), but a power loss mid-copy can
+    # leave it truncated and the daemons would start with missing env vars.
     local tmp
     tmp=$(mktemp /etc/qmanager/.environment.XXXXXX) || {
         echo "  WARNING: failed to create temp file for environment migration — skipping" >&2
@@ -2941,26 +2450,16 @@ migrate_ping_environment() {
                 ;;
         esac
     done < "$env_file"
-    # Set mode AND owner on the temp file BEFORE the rename: BusyBox mktemp
-    # creates 0600, and mv carries both mode and owner to the destination, so
-    # a chmod-after-mv (the old code) leaves a window where the live file is
-    # 0600 and the owner is whatever the temp had.
-    #
-    # Owner is root:root DELIBERATELY, unlike ping_profile.json below. This
-    # file is the systemd EnvironmentFile= for four root-run daemons
-    # (qmanager-poller/-ping/-watchcat/-discord) and NO CGI reads or writes
-    # it. Making it www-data-owned would hand a compromised web user
-    # in-place environment-variable injection into root daemons; 0644 keeps
-    # it world-readable, which is all any consumer needs.
-    #
-    # This function still operates on the OLD path, /etc/qmanager/environment,
-    # on purpose — it is a one-time historical conversion and must run BEFORE
-    # migrate_environment_location() moves the file to /etc/qmanager.env. Do
-    # not retarget it. The root:root here is therefore transient: it holds only
-    # until the relocation a few calls later, which is where the ownership
-    # actually becomes durable. Inside $CONF_DIR it never was — the blanket
-    # `chown -R www-data:www-data "$CONF_DIR"` earlier in install_backend()
-    # and qmanager_setup's per-boot equivalent both flatten it back.
+    # Set mode AND owner on the temp file BEFORE the rename: BusyBox mktemp creates 0600, and mv
+    # carries both to the destination.
+    # Owner is root:root DELIBERATELY, unlike ping_profile.json below: this is the EnvironmentFile=
+    # for four root daemons and no CGI touches it. A www-data-owned file would let a compromised web
+    # user inject environment variables into root daemons. 0644 is all any consumer needs.
+    # This function works on the OLD path /etc/qmanager/environment on purpose: it is a one-time
+    # historical conversion that must run BEFORE migrate_environment_location() moves the file to
+    # /etc/qmanager.env. Do not retarget it. The root:root is transient: it holds only until that
+    # relocation, which is where ownership becomes durable (inside $CONF_DIR the blanket chown and
+    # qmanager_setup flatten it).
     chmod 644 "$tmp"
     chown root:root "$tmp" 2>/dev/null || true
     if mv "$tmp" "$env_file"; then
@@ -2971,25 +2470,20 @@ migrate_ping_environment() {
     fi
 }
 
-# --- Prune Stale Ping Environment Vars ---------------------------------------
 
 # Strip env vars that were removed in a past release and are now no-ops or harmful.
 # Idempotent: safe to run on every install/upgrade.
-#   CARRIER_FILE — removed in v0.1.9: daemon now relies solely on HTTP probes.
+#   CARRIER_FILE: removed in v0.1.9: daemon now relies solely on HTTP probes.
 prune_stale_ping_environment() {
     local env_file="/etc/qmanager/environment"
     [ -f "$env_file" ] || return 0
 
     local stale_keys="CARRIER_FILE"
     local pruned=0
-    # Temp file MUST live in the destination directory (/etc/qmanager), not a
-    # bare `mktemp` (which lands in /tmp): mv is only atomic (rename(2))
-    # within one filesystem, and /tmp is tmpfs while /etc is UBIFS — a
-    # cross-filesystem mv silently degrades to copy+unlink. As with
-    # migrate_ping_environment() above, the concern is crash-atomicity (this
-    # file is the systemd EnvironmentFile= for four daemons, all stopped by
-    # stop_services() before this runs, but a torn write on power loss still
-    # leaves them starting with missing env vars), not a concurrent reader.
+    # Temp file MUST live in the destination dir (/etc/qmanager), not /tmp (tmpfs vs UBIFS: a
+    # cross-filesystem mv is copy+unlink). As in migrate_ping_environment() above, the concern is
+    # crash-atomicity: the daemons are already stopped, but a torn write on power loss would still
+    # start them with missing env vars.
     local tmp
     tmp=$(mktemp /etc/qmanager/.environment.XXXXXX) || {
         echo "  WARNING: failed to create temp file for environment pruning — skipping" >&2
@@ -3010,10 +2504,9 @@ prune_stale_ping_environment() {
     done < "$env_file"
 
     if [ "$pruned" -gt 0 ]; then
-        # Mode AND owner on the temp file BEFORE the rename — see the
-        # equivalent block in migrate_ping_environment() above for the full
-        # rationale, including why this function still targets the OLD path
-        # and must run before migrate_environment_location().
+        # Mode AND owner on the temp file BEFORE the rename; see migrate_ping_environment() above,
+        # including why this still targets the OLD path and must run before
+        # migrate_environment_location().
         chmod 644 "$tmp"
         chown root:root "$tmp" 2>/dev/null || true
         if mv "$tmp" "$env_file"; then
@@ -3027,63 +2520,41 @@ prune_stale_ping_environment() {
     fi
 }
 
-# --- Relocate the daemon EnvironmentFile out of /etc/qmanager ----------------
 
-# SECURITY. Moves /etc/qmanager/environment -> /etc/qmanager.env.
+# SECURITY. Moves /etc/qmanager/environment to /etc/qmanager.env.
 #
-# That file is the systemd EnvironmentFile= for four ROOT-run daemons
-# (qmanager-poller/-ping/-watchcat/-discord). systemd does not shell-source an
-# EnvironmentFile, but it DOES set every KEY=VALUE it finds into those daemons'
-# environment — including PATH= and LD_PRELOAD= — and those daemons shell out
-# constantly. So anyone who can write that file, or replace it, has root code
-# execution.
+# That file is the systemd EnvironmentFile= for four ROOT daemons (qmanager-poller, -ping,
+# -watchcat, -discord). systemd sets every KEY=VALUE in it into their environment, including PATH=
+# and LD_PRELOAD=, and the daemons shell out constantly, so anyone who can write or replace it has
+# root code execution.
 #
-# It used to live inside /etc/qmanager and was pinned root:root 0644 by a
-# carve-out in install_backend(). That did not work, for two independent
-# reasons, both confirmed on live hardware:
+# It once lived in /etc/qmanager, pinned root:root 0644 by a carve-out in install_backend(). That
+# failed for two reasons, both confirmed on hardware:
+#   1. Replacing a file needs write permission on its PARENT DIRECTORY. www-data owns /etc/qmanager
+#      (the CGI writes auth.json, profiles/, ping_profile.json, sim_registry.json, *_alerts.json
+#      there) and 0755 gives the owner rwx, so www-data could unlink the pinned file and drop in its
+#      own. Verified with `sudo -u www-data`.
+#   2. qmanager_setup runs `chown -R www-data:www-data /etc/qmanager` on EVERY boot with no
+#      exclusions, so the pin survived one boot. Fielded devices had the file www-data:www-data.
 #
-#   1. Unlinking or replacing a file requires write permission on its PARENT
-#      DIRECTORY, not on the file. /etc/qmanager is owned by www-data (the CGI
-#      genuinely writes auth.json, profiles/, ping_profile.json, sim_registry
-#      .json and the *_alerts.json blobs there), and mode 0755 grants the OWNER
-#      rwx. So www-data could unlink the pinned file and drop in its own,
-#      whatever the file's mode said. Verified: `sudo -u www-data` could both
-#      create and unlink in that directory.
-#   2. qmanager_setup runs `chown -R www-data:www-data /etc/qmanager` on EVERY
-#      boot with no exclusion list, so the install-time pin survived exactly
-#      one boot cycle. Fielded devices were found with the file sitting
-#      www-data:www-data — directly writable, no unlink trick even needed.
+# Neither is fixable inside that directory, which must stay www-data-writable. A root-owned
+# subdirectory would not help (www-data owns the parent and could rename it away), nor would the
+# sticky bit (its exemption covers the directory's owner, which is www-data).
 #
-# Neither is fixable while the file lives in that directory, because the
-# directory must stay www-data-writable for the CGI to work. A root-owned
-# SUBdirectory would not help either: www-data owns the parent, so it could
-# rename the subdirectory out of the way. Nor would the sticky bit (+t), whose
-# exemption covers "root, the directory's owner, or the file's owner" — and
-# www-data IS the directory's owner.
+# /etc is root:root 0755 and unwritable by www-data (verified), so /etc/qmanager.env is out of
+# reach, and qmanager_setup's blanket chown no longer touches it, which removes a lockstep hazard
+# instead of adding a carve-out.
 #
-# /etc is root:root 0755 and unwritable by www-data (verified live), so
-# /etc/qmanager.env is genuinely out of reach. Moving the file also makes
-# qmanager_setup's blanket chown harmless for it, which removes the lockstep
-# hazard rather than adding another carve-out to keep in sync.
+# ORDERING: this must run AFTER migrate_ping_environment() and prune_stale_ping_environment(). Both
+# start with `env_file=/etc/qmanager/environment; [ -f "$env_file" ] || return 0` and deliberately
+# keep the OLD path. If this ran first, a device still on the pre-v0.1.9 cycle-count format
+# (FAIL_THRESHOLD=3, not FAIL_SECS=15) would have the unconverted file moved out from under them
+# and never get its conversion. After the first relocation the old path stays empty, so both become
+# permanent no-ops; that is expected.
 #
-# ORDERING — this must run AFTER migrate_ping_environment() and
-# prune_stale_ping_environment(). Both of those open with
-# `env_file=/etc/qmanager/environment; [ -f "$env_file" ] || return 0` and are
-# deliberately left pointing at the OLD path. If this relocation ran first, a
-# device still carrying the pre-v0.1.9 cycle-count format (FAIL_THRESHOLD=3
-# rather than FAIL_SECS=15) would move the unconverted file out from under
-# them, both would find nothing, return 0, and that device would never get its
-# conversion — not on this OTA and not on any future one. Running last lets
-# them finish their one-time historical work first. After the first successful
-# relocation the old path stays empty forever, so both become permanent
-# no-ops; that is expected, not a bug.
-#
-# Idempotent, and never aborts the installer: this file runs under `set -e` and
-# this function is called bare from install_backend(), so every failure path
-# warns and returns 0. The original is removed only after the copy AND the
-# rename have both succeeded — a failure leaves the old file exactly where it
-# was, still readable by the daemons, rather than losing the operator's
-# overrides.
+# Idempotent, and never aborts the installer: called bare under `set -e`, so every failure path
+# warns and returns 0. The original is removed only after the copy AND rename both succeed, so a
+# failure leaves it readable by the daemons instead of losing the operator's overrides.
 migrate_environment_location() {
     local src="/etc/qmanager/environment"
     local dst="/etc/qmanager.env"
@@ -3091,56 +2562,42 @@ migrate_environment_location() {
 
     [ -f "$src" ] || return 0
 
-    # Guard the pathological case BEFORE anything else touches $src. Nothing in
-    # this tree ever creates a directory at $dst, but if one existed the two
-    # obvious codings both destroy data: `[ -e ]` would treat it as "already
-    # migrated" and delete the original outright, while falling through would
-    # be worse still — `mv file dir` does not fail, it moves the file INSIDE
-    # the directory, where nothing reads it, and then we would delete the
-    # original believing the rename succeeded. Bail out and keep $src instead.
+    # Guard the pathological case BEFORE anything touches $src. Nothing here creates a directory at
+    # $dst, but if one existed `[ -e ]` would count it as "already migrated" and delete the original,
+    # and falling through is worse: `mv file dir` moves the file INSIDE the directory, where nothing
+    # reads it, and the original would then be deleted. Bail out and keep $src.
     if [ -d "$dst" ]; then
         echo "  WARNING: $dst exists and is a directory — skipping relocation, leaving $src in place" >&2
         return 0
     fi
 
     if [ -f "$dst" ]; then
-        # Already relocated on an earlier run. Drop the stale original so no
-        # later reader — and no downgraded unit file — can pick up the
-        # abandoned copy, and so www-data stops owning a writable leftover.
+        # Already relocated on an earlier run. Drop the stale original so no later reader, and no
+        # downgraded unit file, picks up the abandoned copy and www-data stops owning a writable leftover.
         rm -f "$src" 2>/dev/null || true
         return 0
     fi
 
     echo "  Relocating $src -> $dst (security: out of the www-data-owned dir) ..."
 
-    # Temp file in the DESTINATION directory, /etc. Confirmed live: /etc and
-    # /etc/qmanager are the same UBIFS volume (/dev/ubi2_0, the same one as
-    # /usrdata), so `mv` between them is a true rename(2) and stays atomic. A
-    # bare mktemp would land in /tmp, which is tmpfs — a different filesystem,
-    # where mv silently degrades to copy+unlink and a power loss mid-write can
-    # leave a torn EnvironmentFile.
+    # Temp file in the DESTINATION dir, /etc. /etc and /etc/qmanager are the same UBIFS volume
+    # (/dev/ubi2_0, as is /usrdata), so `mv` is a true rename(2). A bare mktemp would land in tmpfs
+    # /tmp, where mv degrades to copy+unlink and a power loss can leave a torn EnvironmentFile.
     tmp=$(mktemp /etc/.qmanager.env.XXXXXX) || {
         echo "  WARNING: failed to create temp file for environment relocation — skipping" >&2
         return 0
     }
 
     if cat "$src" > "$tmp" 2>/dev/null; then
-        # Mode AND owner BEFORE the rename: BusyBox mktemp creates 0600 and mv
-        # carries both mode and owner across, so setting them afterwards leaves
-        # a window at the wrong values. root:root is the whole point here; 0644
-        # is all any consumer needs, and nothing but root ever writes it.
-        #
-        # Both are `|| true` rather than bare. Under `set -e` a bare failure
-        # here would abort the whole in-flight OTA — with services already
-        # stopped — which is precisely what this function's header promises it
-        # will never do. Degrading instead is safe: a chmod failure leaves the
-        # file 0600 root:root, and systemd reads an EnvironmentFile as root, so
-        # the daemons still get their overrides.
+        # Mode AND owner BEFORE the rename: BusyBox mktemp creates 0600 and mv carries both across.
+        # root:root is the point here; 0644 is all any consumer needs, and only root writes it.
+        # Both are `|| true`: a bare failure under `set -e` would abort the in-flight OTA with services
+        # stopped. Degrading is safe: a chmod failure leaves the file 0600 root:root, and systemd reads
+        # an EnvironmentFile as root.
         chmod 644 "$tmp" 2>/dev/null || true
         chown root:root "$tmp" 2>/dev/null || true
-        # The rename is guarded for the same reason, and the original is
-        # removed ONLY if it succeeded — otherwise the operator's overrides
-        # would be lost with nothing installed in their place.
+        # The rename is guarded too, and the original is removed ONLY if it succeeded, or the
+        # operator's overrides would be lost with nothing in their place.
         if mv "$tmp" "$dst"; then
             rm -f "$src" 2>/dev/null || true
             echo "  Relocated daemon environment to $dst (root:root 0644)"
@@ -3154,79 +2611,45 @@ migrate_environment_location() {
     fi
 }
 
-# --- Relocate the auth-backup store out of /etc/qmanager ---------------------
 
-# SECURITY (F22). Moves /etc/qmanager/backups/* -> /etc/qmanager-backups/.
+# SECURITY (F22). Moves /etc/qmanager/backups/* to /etc/qmanager-backups/.
 #
-# That store holds timestamped auth.json snapshots — the QManager login
-# password, one per install/OTA run, newest 5 kept. It is the third and last
-# thing to leave /etc/qmanager for the reasons migrate_environment_location()
-# spells out in full above and migrate_alert_secrets() repeats below: www-data
-# OWNS /etc/qmanager, unlink/rename permission comes from the parent directory
-# rather than the entry, and qmanager_setup:177 chowns the whole tree to
-# www-data on every boot with no exclusion list. So no per-file owner or mode
-# inside that directory means anything, and an exclusion list is not the fix —
-# qmanager_setup:144-156 forbids that pattern in its own comment, because it
-# addresses the boot-time sweep while leaving the parent-directory rule
-# untouched, and the parent-directory rule alone is sufficient.
+# The store holds timestamped auth.json snapshots (the QManager login password, one per install/OTA
+# run, newest 5 kept). It leaves /etc/qmanager for the reasons in migrate_environment_location()
+# and migrate_alert_secrets(): www-data OWNS /etc/qmanager, unlink/rename permission comes from the
+# parent directory, and qmanager_setup chowns the whole tree to www-data on every boot, so no
+# per-file owner or mode inside it means anything. An exclusion list in qmanager_setup is not the
+# fix (its own comment forbids that pattern; the parent-directory rule alone suffices). The earlier
+# `install -d -o root -g root -m 0700` (F15) removed other local uids but could not make the dir
+# root-only inside the swept tree; relocation makes that mode mean what it says.
 #
-# F15 had already raised this directory from a bare `mkdir -p` (measured 0777
-# on both shipped devices) to `install -d -o root -g root -m 0700`. That was a
-# real improvement — it removed every OTHER local uid — but it could not make
-# the directory root-only while it lived inside the swept tree. Relocation is
-# what makes F15's mode pin mean what it says.
+# This is NOT a copy of the two sibling functions, which move one FILE. It moves a DIRECTORY OF N
+# FILES into a destination that ALREADY EXISTS on nearly every run, which breaks two codings that
+# suit one file:
+#   - No directory-level `mv "$src" "$dst"`: BusyBox `mv dir dir` NESTS the source inside an
+#     existing destination. backup_originals() creates the destination on every run, so a bare mv
+#     would bury every snapshot at $BACKUP_DIR/backups/, below the prune loop's
+#     `ls -1 "$BACKUP_DIR"/auth.json.*` glob, orphaned forever. Hence the per-file copy loop.
+#   - No `[ -e "$dst" ] && return` completion check: the destination's existence says nothing
+#     about whether this ran. The gate keys on the OLD path, the only signal that work remains.
 #
-# WHY THIS IS NOT A COPY OF THE TWO FUNCTIONS AROUND IT
-# -----------------------------------------------------
-# Both of those move a single FILE. This moves a DIRECTORY OF N FILES into a
-# destination that ALREADY EXISTS on essentially every run, and two codings
-# that are correct for one file are actively wrong here:
+# ORDERING: run BEFORE backup_originals(), and OUTSIDE the `if [ "$DO_FRONTEND" = "1" ]` block that
+# guards it in main().
+#   1. backup_originals() creates the store, copies in the fresh snapshot AND prunes to the newest 5
+#      in one call. Migrating after it (e.g. in install_backend()'s migration block) would deliver
+#      legacy snapshots after the prune, leaving up to 10 files until the NEXT OTA. Running first
+#      lets the prune cover the merged set once.
+#   2. backup_originals() is gated on DO_FRONTEND, so a `--backend-only` run would never migrate,
+#      leaving snapshots in the swept directory on the devices an operator was repairing. So the
+#      call site is unconditional and this function creates the destination itself.
+#      Accepted consequence: on `--backend-only` this runs but the prune-to-5 does not, so a legacy
+#      store with more than 5 snapshots stays above the cap until the next ordinary run. Those files
+#      were already unpruned in the old location, so it is not a regression, and the security fix
+#      is not worth gating on it.
 #
-#   - No directory-level `mv "$src" "$dst"`. BusyBox `mv dir dir` does not
-#     fail when the destination exists — it NESTS the source inside it. The
-#     destination is created by backup_originals() on every run, so a bare mv
-#     would bury every snapshot at $BACKUP_DIR/backups/, one level below the
-#     prune loop's `ls -1 "$BACKUP_DIR"/auth.json.*` glob, orphaned on flash
-#     forever. Hence the per-file copy loop below.
-#   - No `[ -e "$dst" ] && return` completion check, for the same reason: the
-#     destination's existence carries no information about whether this
-#     migration has run. The gate keys on the OLD path instead, which is the
-#     only signal that actually means "there is still work to do".
-#
-# ORDERING — this must run BEFORE backup_originals(), and OUTSIDE the
-# `if [ "$DO_FRONTEND" = "1" ]` block that guards it in main(). Two separate
-# reasons, both load-bearing:
-#
-#   1. backup_originals() creates the store, copies in the fresh snapshot AND
-#      prunes to the newest 5, all in one call. Running this migration after
-#      that — e.g. from install_backend()'s migration block, where the two
-#      sibling relocations live and where this one would naturally be filed —
-#      delivers the legacy snapshots after the prune has already happened,
-#      leaving up to 10 files with no further prune pass until the NEXT OTA.
-#      Running first lets the existing prune operate over the merged set once,
-#      correctly.
-#   2. backup_originals() is gated on DO_FRONTEND. A `--backend-only` run
-#      would therefore never migrate — leaving the password snapshots sitting
-#      in the swept directory on exactly the devices an operator was
-#      repairing. So the call site is unconditional, and this function creates
-#      the destination itself rather than depending on backup_originals having
-#      already done so.
-#
-#      KNOWN, ACCEPTED CONSEQUENCE of that same asymmetry: on a
-#      `--backend-only` run this migration executes but backup_originals — and
-#      therefore the prune-to-5 — does not. A device whose legacy store held
-#      more than 5 snapshots (one predating the prune logic, or one that has
-#      not had a frontend-inclusive install since) can sit above the retention
-#      cap until the next ordinary run. That is not a regression: those files
-#      were already unpruned in the old location, they are merely unpruned in
-#      a safer one now, and the next non-backend-only run prunes the merged
-#      set correctly. Deliberately not worth gating the security fix on.
-#
-# Idempotent, and never aborts the installer: this file runs under `set -e`,
-# the call site is bare in main() with services already stopped, so every
-# failure path warns and returns 0. Each original is unlinked only after its
-# own copy has succeeded — a partial failure leaves the remaining snapshots
-# where they were rather than losing them.
+# Idempotent, and never aborts the installer: the call site is bare in main() under `set -e` with
+# services stopped, so every failure path warns and returns 0. Each original is unlinked only after
+# its own copy succeeded, so a partial failure leaves the rest where they were.
 migrate_backup_location() {
     local src="/etc/qmanager/backups"
     local dst="$BACKUP_DIR"
@@ -3235,18 +2658,14 @@ migrate_backup_location() {
     local failed=0
     local f base
 
-    # Gate on the OLD path only — never on the destination, which exists on
-    # essentially every run. Once the old path is gone this is a permanent
-    # no-op, which is expected rather than a bug.
-    #
-    # The literal is spelled out again rather than reusing $src so the
-    # regression harness can anchor this gate by text: substituting a
-    # destination-existence check here is the specific defect it pins.
+    # Gate on the OLD path only, never the destination, which exists on nearly every run. Once the
+    # old path is gone this is a permanent no-op, as expected.
+    # The literal is spelled out again instead of reusing $src so the regression harness can anchor
+    # this gate by text: a destination-existence check here is the defect it pins.
     [ -d "/etc/qmanager/backups" ] || return 0
 
-    # Refuse to migrate onto ourselves. Nothing sets $BACKUP_DIR back to the
-    # old path, but a bad edit that did would otherwise make the loop below
-    # copy each file onto itself and then unlink it — deleting the store.
+    # Refuse to migrate onto ourselves: if $BACKUP_DIR were ever set back to the old path, the loop
+    # would copy each file onto itself and then unlink it, deleting the store.
     if [ "$src" = "$dst" ]; then
         echo "  WARNING: \$BACKUP_DIR is still $src — skipping relocation" >&2
         return 0
@@ -3254,8 +2673,8 @@ migrate_backup_location() {
 
     echo "  Relocating $src -> $dst (security: out of the www-data-owned dir) ..."
 
-    # Create the destination ourselves; see ORDERING note 2 above. Same flags
-    # as backup_originals() so a --backend-only run gets the same mode.
+    # Create the destination ourselves (ORDERING note 2 above), with the same flags as
+    # backup_originals() so a --backend-only run gets the same mode.
     if [ ! -d "$dst" ]; then
         install -d -o root -g root -m 0700 "$dst" 2>/dev/null || {
             echo "  WARNING: could not create $dst — leaving $src in place" >&2
@@ -3264,30 +2683,20 @@ migrate_backup_location() {
     fi
 
     for f in "$src"/*; do
-        # Literal glob when the directory is empty — nothing matched.
+        # Literal glob when the directory is empty: nothing matched.
         [ -e "$f" ] || continue
         [ -f "$f" ] || continue
-        # Parameter expansion, NOT $(basename "$f"). A command substitution is
-        # the one construct in this loop whose non-zero exit is unguarded, so
-        # under `set -e` a basename failure would abort the installer mid-loop
-        # instead of warning and returning like every other path here. `${f##*/}`
-        # cannot fail, and forks no process per file.
+        # Parameter expansion, NOT $(basename "$f"): a command substitution is the one construct here
+        # whose non-zero exit is unguarded, so under `set -e` a basename failure would abort the
+        # installer mid-loop. `${f##*/}` cannot fail and forks nothing.
         base=${f##*/}
 
-        # Collision: keep what is already at the destination, discard ours.
-        #
-        # This is not the "two different snapshots happened to share a
-        # timestamp" case — that cannot occur. Once this fix ships, NOTHING
-        # writes to the old path again (backup_originals always targets
-        # $BACKUP_DIR, which is now the new path), so the source directory is
-        # frozen. A same-name collision therefore means only one thing: an
-        # earlier run already copied this file successfully and its trailing
-        # `rm -f` did not take effect. Source and destination are byte-identical
-        # in every reachable collision, so discarding the source costs nothing.
-        #
-        # The direction is also the safe one on its own merits: this function
-        # runs BEFORE backup_originals takes today's snapshot, so anything
-        # already at the destination is at least as current as what we carry.
+        # Collision: keep what is already at the destination, discard ours. Nothing writes to the old
+        # path any more (backup_originals targets $BACKUP_DIR), so the source is frozen, and a same-name
+        # collision means an earlier run already copied this file and its trailing `rm -f` did not take
+        # effect. Source and destination are then byte-identical, so discarding costs nothing. It is
+        # also the safe direction: this runs BEFORE backup_originals takes today's snapshot, so the
+        # destination is at least as current.
         if [ -e "$dst/$base" ]; then
             echo "  WARNING: $dst/$base already exists — keeping it, discarding the copy at $src" >&2
             rm -f "$f" 2>/dev/null || true
@@ -3295,10 +2704,9 @@ migrate_backup_location() {
             continue
         fi
 
-        # Copy-then-verify-then-unlink, one file at a time. `cp -p` preserves
-        # the 0600 the snapshots already carry; the chown is belt-and-braces
-        # for the case where the source file had drifted to www-data (which is
-        # the normal state on every fielded device — that is the whole bug).
+        # Copy, verify, then unlink, one file at a time. `cp -p` keeps the 0600 the snapshots carry;
+        # the chown is a backstop for a source that drifted to www-data (the normal state on fielded
+        # devices, which is the whole bug).
         if cp -p "$f" "$dst/$base" 2>/dev/null; then
             chown root:root "$dst/$base" 2>/dev/null || true
             rm -f "$f" 2>/dev/null || true
@@ -3313,8 +2721,7 @@ migrate_backup_location() {
         echo "  WARNING: $failed snapshot(s) could not be copied — left in $src" >&2
     fi
 
-    # Best-effort. Fails harmlessly and by design if anything is left behind,
-    # which is exactly the case where we want the old directory kept.
+    # Best-effort: fails harmlessly if anything is left behind, which is when we want the old dir kept.
     rmdir "$src" 2>/dev/null || true
 
     if [ -d "$src" ]; then
@@ -3322,12 +2729,9 @@ migrate_backup_location() {
     else
         echo "  Relocated $migrated snapshot(s) to $dst (root:root 0700), removed $src"
     fi
-    # A full `if` rather than `[ cond ] && echo`. Under `set -e` the AND-list
-    # form evaluates to 1 when the condition is false, and errexit DOES apply
-    # to the list as a whole — so the common `[ x ] && echo` idiom placed
-    # mid-function aborts the installer on the ordinary path where nothing was
-    # skipped. Exactly the failure this function's header promises never to
-    # cause.
+    # A full `if`, not `[ cond ] && echo`: under `set -e` an AND-list that ends false evaluates to 1
+    # and errexit applies to the list, so that idiom mid-function would abort the installer on the
+    # ordinary path where nothing was skipped.
     if [ "$skipped" -gt 0 ]; then
         echo "  Discarded $skipped stale duplicate(s)"
     fi
@@ -3335,58 +2739,38 @@ migrate_backup_location() {
     return 0
 }
 
-# --- Relocate alert secrets out of the www-data-owned config dir -------------
 
-# WHY THIS EXISTS — the same story as migrate_environment_location() above, one
-# directory over.
+# Relocates alert secrets out of the www-data-owned config dir, for the same reasons as
+# migrate_environment_location() above.
 #
-# /etc/qmanager/discord_bot.json shipped mode 0644 with a LIVE Discord bot token
-# stored as a plain JSON string, and /etc/qmanager/email_alerts.json did the same
-# with the operator's Gmail app password. /etc/qmanager/msmtprc held that
-# password a second time. Two independent problems:
+# /etc/qmanager/discord_bot.json shipped 0644 with a LIVE Discord bot token as a plain string, and
+# /etc/qmanager/email_alerts.json did the same with the operator's Gmail app password, which
+# /etc/qmanager/msmtprc held a second time. Two problems:
+#   1. World-readable: every local account (web console shell, Entware daemons, anything that gets
+#      a shell through a CGI bug) could read a bot token and an app password that is full IMAP/SMTP
+#      access to a Google account.
+#   2. www-data-writable: www-data OWNS /etc/qmanager, so no per-file pin inside it means anything,
+#      and qmanager_setup re-chowns it on every boot.
 #
-#   1. World-readable. 0644 means every local account — the web console shell,
-#      any Entware daemon, anything that gets a shell through a CGI bug — can
-#      read a bot token that controls the operator's Discord bot, and an app
-#      password that is full IMAP/SMTP access to their Google account.
-#   2. www-data-writable. www-data OWNS /etc/qmanager, and directory write
-#      permission governs unlink/rename of entries, so no per-file mode or
-#      ownership pin inside it means anything. qmanager_setup then runs a bare
-#      `chown -R www-data:www-data /etc/qmanager` on EVERY boot, so even a
-#      root:root pin only survives until the next reboot.
+# Neither is fixable in place (see migrate_environment_location()), so the secrets move to
+# /etc/qmanager-secrets (0700 root:root, a SIBLING of /etc/qmanager under root-owned /etc), and
+# www-data writes values only through the qmanager_secret_set sudoers grant.
 #
-# Neither is fixable in place, for exactly the reasons spelled out in
-# migrate_environment_location(): the directory has to stay www-data-writable
-# for the CGI to work, a root-owned SUBdirectory is renameable by the parent's
-# owner, and the sticky bit exempts the directory's owner — which is www-data.
-# So the fix is relocation to /etc/qmanager-secrets (0700 root:root, a SIBLING
-# of /etc/qmanager under root-owned /etc), with www-data writing values only
-# through the qmanager_secret_set sudoers grant.
+# THE del() IS THE WHOLE FIX. /etc/qmanager is additive-only: nothing prunes stale keys there.
+# Copying the secret and leaving the key would leave plaintext world-readable forever, so the JSON
+# is rewritten with `del(.bot_token)` / `del(.app_password)` and a non-secret boolean marker
+# (`token_set` / `app_password_set`) in its place, so the CGI's GET can tell the UI whether a
+# secret exists without handling the value.
 #
-# THE del() IS THE WHOLE FIX. /etc/qmanager is the additive-only bucket —
-# nothing in this tree ever prunes stale keys out of a config there. Copying the
-# secret to the new store and leaving the key behind would make the entire
-# change cosmetic: the plaintext would sit world-readable in the old file
-# forever. The JSON is therefore rewritten with `del(.bot_token)` /
-# `del(.app_password)`, and a non-secret boolean marker (`token_set` /
-# `app_password_set`) is written in its place so the CGI's GET can still tell
-# the UI whether a secret is configured without ever handling the value.
+# ORDERING: runs LAST in install_backend's migration block, after migrate_environment_location()
+# and the sidecar migrations, keeping the "one-time conversions first, relocations after" shape.
+# Nothing else reads these keys during install. It needs $SECRETS_DIR, which install_backend
+# creates much earlier.
 #
-# ORDERING — this runs LAST in install_backend's migration block, after
-# migrate_environment_location() and the sidecar migrations. Nothing else reads
-# or writes these two keys during install, so there is no dependency in either
-# direction; running last simply keeps the "historical one-time conversions
-# first, relocations after" shape the block already has. It DOES depend on
-# $SECRETS_DIR existing, which install_backend creates far earlier in the same
-# function.
-#
-# Idempotent, and a permanent no-op after the first success: once the secret key
-# is gone from the JSON there is nothing left to extract, and once msmtprc is at
-# the new path the old one no longer exists. Never aborts the installer — this
-# file runs under `set -e` and this function is called bare from
-# install_backend(), so an unguarded failure would kill an in-flight OTA with
-# services already stopped. Every failure path warns and returns 0, and every
-# command substitution carries a `|| var=default`.
+# Idempotent, and a permanent no-op after the first success (the key is gone from the JSON, and
+# msmtprc is at the new path). Never aborts the installer: called bare under `set -e` with services
+# stopped, so every failure path warns and returns 0, and every command substitution carries a
+# `|| var=default`.
 migrate_alert_secrets() {
     if [ ! -d "$SECRETS_DIR" ]; then
         echo "  WARNING: $SECRETS_DIR missing — skipping alert secret relocation" >&2
@@ -3400,11 +2784,10 @@ migrate_alert_secrets() {
 
 # _migrate_one_secret <config.json> <secret_key> <marker_key> <secret_filename>
 #
-# Extract $secret_key out of the JSON into $SECRETS_DIR/$secret_filename, then
-# rewrite the JSON without it and with $marker_key set to a boolean. If there is
-# no secret to move, still ensure $marker_key exists so the CGI's GET has a
-# defined value rather than `null` (a `null` would render the UI's "configured"
-# state as neither true nor false).
+# Extract $secret_key from the JSON into $SECRETS_DIR/$secret_filename, then rewrite the JSON
+# without it and with $marker_key set to a boolean. With no secret to move, still ensure
+# $marker_key exists, so the CGI's GET gets a defined value instead of `null` (which the UI would
+# render as neither configured nor not).
 _migrate_one_secret() {
     local cfg="$1" key="$2" marker="$3" fname="$4"
     local dst="$SECRETS_DIR/$fname"
@@ -3412,45 +2795,38 @@ _migrate_one_secret() {
 
     [ -f "$cfg" ] || return 0
 
-    # Guarded: corrupt JSON makes jq exit non-zero, and a bare command
-    # substitution under `set -e` would abort the OTA right here.
+    # Guarded: corrupt JSON makes jq exit non-zero, and a bare command substitution under `set -e`
+    # would abort the OTA.
     val=$(jq -r --arg k "$key" '.[$k] // ""' "$cfg" 2>/dev/null) || val=""
 
     if [ -n "$val" ] && [ "$val" != "null" ]; then
-        # Guard the pathological case BEFORE touching anything. `mv file dir`
-        # does NOT fail — it moves the file INSIDE the directory — so falling
-        # through would leave the secret somewhere nothing reads while we
-        # happily deleted the key from the JSON, destroying the only copy.
+        # Guard the pathological case BEFORE touching anything: `mv file dir` does not fail, it moves
+        # the file INSIDE the directory, so falling through would leave the secret where nothing reads
+        # it after we deleted the key from the JSON, destroying the only copy.
         if [ -d "$dst" ]; then
             echo "  WARNING: $dst is a directory — skipping $key relocation" >&2
             return 0
         fi
 
-        # Temp file in the DESTINATION directory. /etc, /etc/qmanager and
-        # /etc/qmanager-secrets are all the same UBIFS volume (/dev/ubi2_0), so
-        # `mv` between them is a true atomic rename(2). A bare `mktemp` lands in
-        # /tmp, which is tmpfs — a DIFFERENT filesystem, where mv silently
-        # degrades to copy+unlink and a power cut can tear the file.
+        # Temp file in the DESTINATION dir. /etc, /etc/qmanager and /etc/qmanager-secrets are all the
+        # same UBIFS volume (/dev/ubi2_0), so `mv` is an atomic rename(2). A bare `mktemp` lands in
+        # tmpfs /tmp, where mv degrades to copy+unlink and a power cut can tear the file.
         tmp=$(mktemp "$SECRETS_DIR/.secret.XXXXXX" 2>/dev/null) || {
             echo "  WARNING: failed to create temp file in $SECRETS_DIR — skipping $key" >&2
             return 0
         }
 
-        # printf '%s' (no trailing newline) — the contract is a raw value, and a
-        # stray \n would be sent verbatim as part of the Discord Authorization
-        # header / SMTP password.
+        # printf '%s' (no trailing newline): the contract is a raw value, and a stray \n would be sent
+        # verbatim in the Discord Authorization header or as part of the SMTP password.
         if printf '%s' "$val" > "$tmp" 2>/dev/null; then
-            # Mode AND owner BEFORE the rename: mv carries both across, so
-            # setting them afterwards leaves a window at the wrong values. Both
-            # are `|| true` — a bare failure here would abort the OTA, and this
-            # function promises it never does. BusyBox mktemp already creates
-            # 0600, and we run as root, so the degraded state is still correct.
+            # Mode AND owner BEFORE the rename: mv carries both across. Both are `|| true`, since a bare
+            # failure would abort the OTA. BusyBox mktemp already creates 0600 and we run as root, so the
+            # degraded state is still correct.
             chmod 600 "$tmp" 2>/dev/null || true
             chown root:root "$tmp" 2>/dev/null || true
             if mv "$tmp" "$dst" 2>/dev/null; then
-                # Only NOW is it safe to drop the key: the secret is durably at
-                # its new home. Rewriting the JSON first and failing the move
-                # would lose the operator's token outright.
+                # Only now is it safe to drop the key: the secret is durably at its new home. Rewriting
+                # the JSON first and failing the move would lose the token.
                 _strip_secret_key "$cfg" "$key" "$marker" true
             else
                 rm -f "$tmp" 2>/dev/null || true
@@ -3463,12 +2839,10 @@ _migrate_one_secret() {
         return 0
     fi
 
-    # No secret in the config. Two sub-cases: the key is present but empty (drop
-    # it — an empty string is still a key the new readers must not see), or it
-    # was never there. Either way the marker must end up defined. Its value
-    # depends on whether a secret file already exists at the new path, so a
-    # device that migrated on an earlier OTA does not get its marker reset to
-    # false and prompt the user to re-enter a secret that is in fact configured.
+    # No secret in the config: the key is present but empty (drop it; an empty string is still a key
+    # the new readers must not see) or never there. Either way the marker must end up defined, with
+    # a value that depends on whether a secret file already exists at the new path, so a device
+    # migrated on an earlier OTA is not reset to false and prompted to re-enter a configured secret.
     local have=false
     [ -s "$dst" ] && have=true
 
@@ -3486,26 +2860,19 @@ _migrate_one_secret() {
 
 # _strip_secret_key <config.json> <secret_key> <marker_key> <true|false>
 #
-# Atomically rewrite the JSON with the secret key DELETED and the marker set.
-# Ownership/mode are deliberately re-applied from the ORIGINAL file rather than
-# pinned: this file stays www-data-owned 0644 (it holds no secret any more) and
-# the CGI must keep being able to write it.
+# Atomically rewrite the JSON with the secret key DELETED and the marker set. Ownership and mode are
+# re-applied from the ORIGINAL file, not pinned: it stays www-data-owned 0644 (no secret left) and
+# the CGI must keep writing it.
 _strip_secret_key() {
     local cfg="$1" key="$2" marker="$3" val="$4"
     local tmp
 
-    # SECURITY: mktemp, never a predictable "${cfg}.something.$$" name.
-    #
-    # $cfg lives in $CONF_DIR, which www-data OWNS. A shell `>` redirect
-    # FOLLOWS SYMLINKS, so a predictable temp name lets an already-compromised
-    # www-data pre-plant that path as a symlink to any root-owned file
-    # (/etc/sudoers.d/qmanager, a systemd unit, /etc/shadow) and have root's jq
-    # below truncate and overwrite the target — an arbitrary-root-write
-    # primitive reachable on every OTA. mktemp creates with O_EXCL, so it FAILS
-    # on a pre-planted path instead of following it. This is why every other
-    # migration in this file uses mktemp inside the destination directory; the
-    # `mv` further down is already safe, because rename(2) does not follow
-    # symlinks the way redirection does.
+    # SECURITY: mktemp, never a predictable "${cfg}.something.$$" name. $cfg lives in $CONF_DIR, which
+    # www-data OWNS, and a shell `>` redirect FOLLOWS SYMLINKS, so a predictable temp name lets a
+    # compromised www-data pre-plant a symlink to any root-owned file (/etc/sudoers.d/qmanager, a
+    # systemd unit, /etc/shadow) and have root's jq overwrite it: an arbitrary-root-write on every OTA.
+    # mktemp uses O_EXCL, so it FAILS on a pre-planted path. This is why every migration here uses
+    # mktemp in the destination dir; the later `mv` is safe because rename(2) does not follow symlinks.
     tmp=$(mktemp "${CONF_DIR}/.qmsecret.XXXXXX" 2>/dev/null) || {
         echo "  WARNING: could not create temp file for $cfg — $key NOT removed" >&2
         return 0
@@ -3518,8 +2885,8 @@ _strip_secret_key() {
         return 0
     fi
 
-    # Refuse to install an empty result. A jq that wrote nothing but still
-    # exited 0 (disk full mid-write) would otherwise truncate the config.
+    # Refuse to install an empty result: a jq that wrote nothing but exited 0 (disk full mid-write)
+    # would truncate the config.
     if [ ! -s "$tmp" ]; then
         rm -f "$tmp" 2>/dev/null || true
         echo "  WARNING: rewrite of $cfg produced an empty file — leaving original" >&2
@@ -3537,8 +2904,8 @@ _strip_secret_key() {
     return 0
 }
 
-# Relocate the msmtp config, which contains the SMTP password in cleartext by
-# construction (msmtp has no other way to supply it non-interactively).
+# Relocates the msmtp config, which holds the SMTP password in cleartext by construction (msmtp
+# has no other non-interactive way to take it).
 _migrate_msmtprc() {
     local src="$CONF_DIR/msmtprc"
     local dst="$SECRETS_DIR/msmtprc"
@@ -3546,16 +2913,16 @@ _migrate_msmtprc() {
 
     [ -f "$src" ] || return 0
 
-    # Same `mv file dir` trap as above — bail rather than scatter the file.
+    # Same `mv file dir` trap as above: bail rather than scatter the file.
     if [ -d "$dst" ]; then
         echo "  WARNING: $dst is a directory — leaving $src in place" >&2
         return 0
     fi
 
     if [ -f "$dst" ]; then
-        # Already relocated on an earlier run. Drop the stale original so the
-        # cleartext password stops sitting in a world-readable, www-data-owned
-        # directory, and so no downgraded reader picks up the abandoned copy.
+        # Already relocated on an earlier run. Drop the stale original so the cleartext password stops
+        # sitting in a world-readable, www-data-owned dir and no downgraded reader picks up the
+        # abandoned copy.
         rm -f "$src" 2>/dev/null || true
         return 0
     fi
@@ -3568,9 +2935,8 @@ _migrate_msmtprc() {
     if cat "$src" > "$tmp" 2>/dev/null; then
         chmod 600 "$tmp" 2>/dev/null || true
         chown root:root "$tmp" 2>/dev/null || true
-        # The original is removed ONLY after the destination is confirmed in
-        # place — msmtp refuses to run with no config at all, so losing it
-        # would silently break every email alert.
+        # Remove the original ONLY after the destination is confirmed in place: msmtp refuses to run
+        # with no config, so losing it would silently break every email alert.
         if mv "$tmp" "$dst" 2>/dev/null; then
             rm -f "$src" 2>/dev/null || true
             echo "  Relocated msmtprc to $dst (root:root 0600)"
@@ -3585,7 +2951,6 @@ _migrate_msmtprc() {
     return 0
 }
 
-# --- Cleanup Legacy Scripts --------------------------------------------------
 
 # Removes scripts, units, and libraries that no longer exist in the source tree.
 # Prevents stale handlers from running after features are removed.
@@ -3600,7 +2965,7 @@ cleanup_legacy_scripts() {
         removed=$(( removed + 1 ))
     fi
 
-    # /usr/bin/qmanager_* — remove if not in source (scripts/usr/bin/) AND not bundled in dependencies/
+    # /usr/bin/qmanager_*: remove if not in source (scripts/usr/bin/) AND not bundled in dependencies/
     for installed in "$BIN_DIR"/qmanager_*; do
         [ -f "$installed" ] || continue
         fname=$(basename "$installed")
@@ -3613,7 +2978,7 @@ cleanup_legacy_scripts() {
         fi
     done
 
-    # /lib/systemd/system/qmanager-*.service — remove if not in source
+    # /lib/systemd/system/qmanager-*.service: remove if not in source
     for installed in "$SYSTEMD_DIR"/qmanager-*.service; do
         [ -f "$installed" ] || continue
         fname=$(basename "$installed")
@@ -3626,7 +2991,7 @@ cleanup_legacy_scripts() {
         fi
     done
 
-    # /usr/lib/qmanager/*.sh — remove if not in source
+    # /usr/lib/qmanager/*.sh: remove if not in source
     for installed in "$LIB_DIR"/*.sh; do
         [ -f "$installed" ] || continue
         fname=$(basename "$installed")
@@ -3645,20 +3010,14 @@ cleanup_legacy_scripts() {
     fi
 }
 
-# --- Install udev Rules ------------------------------------------------------
 
-# scrub_vendor_smd11_rules: remove third-party smd11 entries from vendor udev files.
-#
-# Background: rgmii-toolkit and various community fixes (e.g. 1alessandro1's
-# upstream advice) edit Quectel's /etc/udev/rules.d/data_udev_rules.rules and
-# /etc/udev/scripts/data_udev_script.sh to chown /dev/smd11 to www-data:www-data.
-# Vanilla Quectel firmware does NOT claim smd11 (confirmed on RM520N-GL —
-# vendor's data_udev_rules.rules only lists smd7..smd10), so any smd11 entry
-# we find is from a previous third-party install and will race our own rule.
-#
-# Removing them eliminates the race so our 99-qmanager-smd11.rules is the sole
-# writer of /dev/smd11 permissions. A one-time backup (.qmanager.bak) is kept
-# per file so a curious operator can restore the original.
+# scrub_vendor_smd11_rules: remove third-party smd11 entries from vendor udev files. rgmii-toolkit
+# and community fixes edit Quectel's /etc/udev/rules.d/data_udev_rules.rules and
+# /etc/udev/scripts/data_udev_script.sh to chown /dev/smd11 to www-data:www-data. Vanilla Quectel
+# firmware does not claim smd11 (confirmed on RM520N-GL: the vendor rules list only smd7..smd10), so
+# any smd11 entry is from a third-party install and races our rule. Removing them makes
+# 99-qmanager-smd11.rules the sole writer of /dev/smd11 permissions. A one-time backup
+# (.qmanager.bak) is kept per file.
 scrub_vendor_smd11_rules() {
     local vendor_rules="/etc/udev/rules.d/data_udev_rules.rules"
     local vendor_script="/etc/udev/scripts/data_udev_script.sh"
@@ -3673,15 +3032,11 @@ scrub_vendor_smd11_rules() {
 
     if [ -f "$vendor_script" ] && grep -qE '^[[:space:]]*smd11\)' "$vendor_script" 2>/dev/null; then
         [ -f "$vendor_script.qmanager.bak" ] || cp "$vendor_script" "$vendor_script.qmanager.bak"
-        # Delete the smd11) case in two passes for safety:
-        #   Pass 1 — one-liner form:  "    smd11) cmd ;;"
-        #            Match the whole line at once.
-        #   Pass 2 — multi-line form: "smd11)" alone, then body, then "    ;;" alone.
-        #            End anchor requires a line whose ENTIRE non-whitespace content
-        #            is ";;", so any nested "case ... ;;" inside the block can't
-        #            close the range early and over-delete (defensive — vanilla
-        #            Quectel scripts and the known third-party edits don't nest,
-        #            but this future-proofs us).
+        # Delete the smd11) case in two passes:
+        #   1. one-liner form: "    smd11) cmd ;;", matched as a whole line.
+        #   2. multi-line form: "smd11)" alone, the body, then "    ;;" alone. The end anchor needs a
+        #      line whose ENTIRE non-whitespace content is ";;", so a nested "case ... ;;" cannot
+        #      close the range early and over-delete (defensive; known scripts do not nest).
         sed -i '/^[[:space:]]*smd11)[^)]*;;[[:space:]]*$/d' "$vendor_script"
         sed -i '/^[[:space:]]*smd11)[[:space:]]*$/,/^[[:space:]]*;;[[:space:]]*$/d' "$vendor_script"
         info "Removed competing smd11 case from $vendor_script (backup: .qmanager.bak)"
@@ -3708,16 +3063,13 @@ install_udev_rules() {
         return 0
     fi
 
-    # Remount rootfs rw — /usr/lib lives on the read-only root (ubi0). NOT /etc:
-    # that is a bind mount of ubi2_0 and is always rw, so this call does nothing
-    # for the /etc/udev write below. Left rw afterwards, per the tree-wide
-    # "remount rw once, never restore ro" convention. See docs/BACKEND.md.
+    # Remount rootfs rw: /usr/lib is on the read-only root (ubi0). Not /etc, a bind mount of ubi2_0
+    # that is always rw. Left rw afterwards: remount rw once, never restore ro. See docs/BACKEND.md.
     mount -o remount,rw / 2>/dev/null || true
 
     mkdir -p /etc/udev/rules.d
-    # 0755 explicitly — see the SECURITY note in install_backend(); root helpers
-    # source libs from here, so this dir must never be world-writable no matter
-    # which of the two creation sites happens to run first.
+    # 0755 explicitly (see the SECURITY note in install_backend()): root helpers source libs from
+    # here, so this dir must never be world-writable whichever creation site runs first.
     install -d -o root -g root -m 0755 /usr/lib/qmanager
 
     # Strip any third-party smd11 entries from vendor files first, so our rule
@@ -3744,7 +3096,6 @@ install_udev_rules() {
             if [ -c /dev/smd11 ]; then
                 udevadm trigger --action=add /dev/smd11 2>/dev/null || true
                 udevadm settle --timeout=5 2>/dev/null || true
-                # Verify the rule actually applied
                 local mode owner
                 mode=$(stat -c '%a' /dev/smd11 2>/dev/null)
                 owner=$(stat -c '%U:%G' /dev/smd11 2>/dev/null)
@@ -3764,9 +3115,8 @@ install_udev_rules() {
     fi
 }
 
-# --- Config-gated service symlink (UCI_GATED_SERVICES) -----------------------
 
-# jq's `// false` can't tell "explicitly off" from "unreadable" — map by hand
+# jq's `// false` can't tell "explicitly off" from "unreadable": map by hand
 # so a failed read leaves the existing symlink alone instead of disabling it.
 _apply_gated_symlink() {
     local _file="$1" _key="$2" _unit="$3" _label="$4"
@@ -3778,9 +3128,8 @@ _apply_gated_symlink() {
         return 0
     fi
 
-    # The assignment must live INSIDE the if-condition: a bare
-    # `_raw=$(jq ...)` statement is not exempt from `set -e` and a jq parse
-    # failure would abort the whole installer right here.
+    # The assignment must live INSIDE the if-condition: a bare `_raw=$(jq ...)` is not exempt from
+    # `set -e`, and a jq parse failure would abort the installer.
     if ! _raw=$(jq -r "${_key} | if . == null then \"unset\" else . end" "$_file" 2>/dev/null) || [ -z "$_raw" ]; then
         [ -L "$_link" ] && warn "Could not parse $_file — leaving $_label symlink untouched"
         return 0
@@ -3796,8 +3145,7 @@ _apply_gated_symlink() {
             info "$_label disabled"
             ;;
         *)
-            # "unset" (key absent) lands here too — an absent key is not the
-            # same claim as an explicit false.
+            # "unset" (key absent) lands here too: an absent key is not the same claim as an explicit false.
             [ -L "$_link" ] && warn "$_file has no definite setting for $_key — leaving $_label symlink untouched"
             ;;
     esac
@@ -3808,7 +3156,6 @@ _apply_gated_symlink() {
     return 0
 }
 
-# --- Enable Services ---------------------------------------------------------
 
 enable_services() {
     step "Enabling systemd services"
@@ -3816,9 +3163,8 @@ enable_services() {
     # Ensure rootfs is writable for symlink creation
     mount -o remount,rw / 2>/dev/null || true
 
-    # SimpleAdmin's proven pattern: symlink each service directly into
-    # multi-user.target.wants. No intermediate target — RM520N-GL's minimal
-    # systemd handles direct wants reliably.
+    # SimpleAdmin's pattern: symlink each service directly into multi-user.target.wants. RM520N-GL's
+    # minimal systemd handles direct wants reliably, so there is no intermediate target.
     mkdir -p "$WANTS_DIR"
 
     # Remove old target-based setup from previous installs
@@ -3831,42 +3177,33 @@ enable_services() {
         info "Enabled lighttpd"
     fi
 
-    # Ensure opt.mount is properly enabled. It is written with
-    # WantedBy=multi-user.target but was never symlinked into wants/, so /opt
-    # ended up mounted by start-opt-mount.service's `systemctl start opt.mount`
-    # wrapper instead — a oneshot that self-deadlocks on systemd's job queue
-    # and burns ~3.7s before /opt appears, which is what ate the margin behind
-    # the lighttpd boot race (see neutralize_entware_lighttpd). The [ -f ]
-    # guard is required: opt.mount is only written in the bootstrap branch, so
-    # a device that already had Entware before QManager never gets the file
-    # and the symlink would dangle. start-opt-mount.service is intentionally
-    # left in place as a fallback — do not remove it.
+    # Enable opt.mount. It has WantedBy=multi-user.target but was never symlinked into wants/, so
+    # /opt was mounted by start-opt-mount.service's `systemctl start opt.mount`, a oneshot that
+    # self-deadlocks on systemd's job queue for ~3.7s before /opt appears; that ate the margin behind
+    # the lighttpd boot race (see neutralize_entware_lighttpd). The [ -f ] guard is required:
+    # opt.mount is written only in the bootstrap branch, so a device that had Entware first has no
+    # such file and the symlink would dangle. Keep start-opt-mount.service as a fallback.
     if [ -f "$SYSTEMD_DIR/opt.mount" ]; then
         ln -sf "$SYSTEMD_DIR/opt.mount" "$WANTS_DIR/opt.mount"
         info "Enabled opt.mount"
     fi
 
     # UCI_GATED_SERVICES are config-driven (see _apply_gated_symlink below),
-    # not symlink-state-gated — nothing to capture before this run.
+    # not symlink-state-gated: nothing to capture before this run.
 
     # Scan all installed qmanager units and enable/skip based on gating
     for unit in "$SYSTEMD_DIR"/qmanager-*.service; do
         [ -f "$unit" ] || continue
         svc=$(basename "$unit" .service)
 
-        # qmanager-auto-update.service has no [Install] section — it is
-        # started only by qmanager-auto-update.timer, never boot-enabled
-        # directly. Symlinking it here would run it at every boot in
-        # addition to the timer schedule, which is not the intent.
+        # qmanager-auto-update.service has no [Install] section; only qmanager-auto-update.timer
+        # starts it. Symlinking it would run it at every boot as well as on the timer schedule.
         [ "$svc" = "qmanager-auto-update" ] && continue
 
-        # qmanager-scenario-schedule.service is the same shape: no [Install]
-        # section, started only by qmanager-scenario-schedule.timer. Unlike
-        # the auto-update timer, that .timer is never shipped by the
-        # installer at all — it is generated and armed at runtime by the
-        # qmanager_scenario_schedule_arm root helper when a profile with an
-        # enabled scenario schedule becomes active, so there is nothing to
-        # gate here beyond skipping the boot-symlink for the .service itself.
+        # qmanager-scenario-schedule.service is the same shape. Its .timer is never shipped by the
+        # installer: the qmanager_scenario_schedule_arm root helper generates and arms it at runtime
+        # when a profile with an enabled schedule becomes active. So only skip the .service's boot
+        # symlink.
         [ "$svc" = "qmanager-scenario-schedule" ] && continue
 
         # The broker is boot-linked only where qcmd is its client (RM520N, RG501Q).
@@ -3874,12 +3211,10 @@ enable_services() {
             continue
         fi
 
-        # qmanager-scheduled-reboot.service / qmanager-tower-schedule-apply.service /
-        # qmanager-tower-schedule-clear.service are the same shape: no
-        # [Install] section, started only by their runtime-armed .timer
-        # counterparts (see the re-arm step below, after this loop). Nothing
-        # to gate here beyond skipping the boot-symlink for the .service
-        # files themselves.
+        # qmanager-scheduled-reboot.service, qmanager-tower-schedule-apply.service and
+        # qmanager-tower-schedule-clear.service are the same shape: no [Install] section, started only
+        # by their runtime-armed .timer counterparts (see the re-arm step after this loop). Only skip
+        # their boot symlinks.
         [ "$svc" = "qmanager-scheduled-reboot" ] && continue
         [ "$svc" = "qmanager-tower-schedule-apply" ] && continue
         [ "$svc" = "qmanager-tower-schedule-clear" ] && continue
@@ -3894,7 +3229,7 @@ enable_services() {
         done
 
         if [ "$is_gated" = "1" ]; then
-            # Owned entirely by _apply_gated_symlink below — this loop must
+            # Owned entirely by _apply_gated_symlink below: this loop must
             # not touch its symlink either way.
             continue
         fi
@@ -3903,15 +3238,12 @@ enable_services() {
         info "Enabled $svc"
     done
 
-    # --- Auto-update timer (config-gated, NOT symlink-state-gated) ------------
-    # Timers enable via timers.target.wants, not multi-user.target.wants, so
-    # this can't share the .service loop above. Unlike the UCI_GATED_SERVICES
-    # services above, this is NOT "restore whatever symlink state existed
-    # before this run" — timers are new this release, so a user who already
-    # opted in via the existing System Settings → Software Update toggle has
-    # update.auto_update_enabled=1 in config but NO pre-existing timer
-    # symlink. Gating on symlink presence would silently ignore that opt-in;
-    # gating on the config key the UI already writes does not.
+    # Auto-update timer (config-gated, NOT symlink-state-gated). Timers enable via
+    # timers.target.wants, not multi-user.target.wants, so this cannot share the .service loop above.
+    # It also cannot "restore whatever symlink state existed before this run": a user who already
+    # opted in via System Settings > Software Update has update.auto_update_enabled=1 in config but
+    # no timer symlink yet. Gating on symlink presence would ignore that opt-in; gating on the config
+    # key the UI writes does not.
     mkdir -p "$TIMERS_WANTS_DIR"
     command -v qm_config_get >/dev/null 2>&1 || . "$LIB_DIR/config.sh"
 
@@ -3921,38 +3253,30 @@ enable_services() {
             ln -sf "$SYSTEMD_DIR/qmanager-auto-update.timer" "$TIMERS_WANTS_DIR/qmanager-auto-update.timer"
             info "Auto-update timer enabled (update.auto_update_enabled=1)"
         else
-            # rm -f (not just "skip") so a later opt-OUT is honored on re-run/OTA
+            # rm -f, not just skip, so a later opt-OUT is honored on re-run/OTA
             rm -f "$TIMERS_WANTS_DIR/qmanager-auto-update.timer"
             info "Auto-update timer not enabled (opt in via System Settings → Software Update)"
         fi
     fi
 
-    # --- Traffic Engine ensure timer (unconditionally armed, payload self-gates)
-    # The qmanager-dpi-ensure.timer re-asserts the REDIRECT rule every 60s
-    # (QCMAP flushes iptables on re-dial). Unlike auto-update there is no
-    # config to gate on: the oneshot payload (qmanager_dpi_run --ensure)
-    # self-gates — it exits 0 doing nothing when the engine is disabled. So
-    # the timer is always armed here, unconditionally (additive ln -sf only).
+    # Traffic Engine ensure timer (always armed; the payload self-gates). qmanager-dpi-ensure.timer
+    # re-asserts the REDIRECT rule every 60s (QCMAP flushes iptables on re-dial). There is no config
+    # to gate on: the oneshot payload (qmanager_dpi_run --ensure) exits 0 doing nothing when the
+    # engine is disabled, so the timer is armed unconditionally (additive ln -sf only).
     if [ -f "$SYSTEMD_DIR/qmanager-dpi-ensure.timer" ]; then
         ln -sf "$SYSTEMD_DIR/qmanager-dpi-ensure.timer" "$TIMERS_WANTS_DIR/qmanager-dpi-ensure.timer"
         info "Traffic Engine ensure timer enabled"
     fi
 
-    # --- Scheduled Reboot / Tower Lock schedule timers (config-driven re-arm) --
-    # Unlike qmanager-scenario-schedule (armed only when a profile activates
-    # it), Scheduled Reboot and the Tower Lock schedule are NOT
-    # symlink-state-gated either — they are config-driven, same as
-    # auto-update above, and re-armed HERE unconditionally so the generated
-    # .timer + timers.target.wants symlink survive an OTA partition swap.
-    # /etc/qmanager survives OTA (persistent UBIFS partition); /lib does not
-    # — a fresh install_rm520n.sh run (fresh install OR OTA, both reach this
-    # function since DO_BACKEND/DO_ENABLE default on and OTA never passes
-    # --backend-only or --no-enable) always regenerates both timers from
-    # whatever is currently saved in config, so a device that had Scheduled
-    # Reboot or Tower Lock schedule armed before the update still has it
-    # armed after. Calling the arm helpers DIRECTLY (not via sudo -n) because
-    # this installer already runs as root — mirrors scenario_mgr.sh's
-    # scenario_install_schedule "already root" branch.
+    # Scheduled Reboot / Tower Lock schedule timers (config-driven re-arm). Unlike
+    # qmanager-scenario-schedule (armed only when a profile activates it), these are config-driven
+    # like auto-update above, and re-armed HERE unconditionally so the generated .timer and its
+    # timers.target.wants symlink survive an OTA. /etc/qmanager persists across OTA but /lib does not,
+    # so any install run (fresh or OTA: both reach this function, since OTA never passes
+    # --backend-only or --no-enable) regenerates both timers from the saved config, and a device that
+    # had one armed before the update has it armed after. The arm helpers are called DIRECTLY, not via
+    # sudo -n, because the installer already runs as root (as scenario_mgr.sh's
+    # scenario_install_schedule does in its "already root" branch).
     if [ -x "$BIN_DIR/qmanager_scheduled_reboot_arm" ]; then
         _sched_enabled=$(qm_config_get settings sched_reboot_enabled 0 2>/dev/null) || _sched_enabled=0
         if [ "$_sched_enabled" = "1" ]; then
@@ -3980,10 +3304,9 @@ enable_services() {
         fi
     fi
 
-    # --- Discord / Watchcat / Tower Failover / SMS Forward (config-gated) -----
-    # All four UCI_GATED_SERVICES now go through _apply_gated_symlink, which
-    # is symmetric (enables AND disables) — see its doc-comment for why a
-    # failed config read must never be read as "disabled".
+    # Discord / Watchcat / Tower Failover / SMS Forward (config-gated). All four
+    # UCI_GATED_SERVICES go through _apply_gated_symlink, which enables AND disables; see its
+    # doc-comment for why a failed config read must never be read as "disabled".
     if [ -x "$BIN_DIR/qmanager_discord" ]; then
         _apply_gated_symlink /etc/qmanager/discord_bot.json '.enabled' qmanager-discord "Discord bot service"
     fi
@@ -3997,9 +3320,8 @@ enable_services() {
         _apply_gated_symlink /etc/qmanager/tower_lock.json '.failover.enabled' qmanager-tower-failover "Tower failover service"
     fi
 
-    # sms_forwarding.json is lazy-created by cellular/sms_forwarding.sh's own
-    # tmp+mv on first save — a never-configured device simply has no file
-    # here yet, which _apply_gated_symlink already treats as "leave alone".
+    # sms_forwarding.json is created lazily by cellular/sms_forwarding.sh on first save, so a
+    # never-configured device has no file yet, which _apply_gated_symlink treats as "leave alone".
     if [ -x "$BIN_DIR/qmanager_sms_forward" ]; then
         _apply_gated_symlink /etc/qmanager/sms_forwarding.json '.enabled' qmanager-sms-forward "SMS forwarding service"
     fi
@@ -4008,12 +3330,11 @@ enable_services() {
     systemctl daemon-reload 2>/dev/null || warn "daemon-reload failed (transient?) — continuing"
 }
 
-# --- Start Services ----------------------------------------------------------
 
 start_services() {
     step "Starting QManager services"
 
-    # AT device permissions — www-data (dialout group) needs read/write on /dev/smd11
+    # AT device permissions: www-data (dialout group) needs read/write on /dev/smd11
     if [ -e /dev/smd11 ]; then
         chown root:dialout /dev/smd11
         chmod 660 /dev/smd11
@@ -4038,28 +3359,20 @@ start_services() {
         warn "Could not restart lighttpd"
     fi
 
-    # Run setup oneshot (creates lock files, session dirs, permissions).
-    #
-    # `restart`, not `start`, as defence-in-depth. qmanager-setup.service is
-    # Type=oneshot with RemainAfterExit=yes, so systemd holds it `active` after
-    # ExecStart exits (that latch is what keeps Before=qmanager-poller.service
-    # satisfiable), and `systemctl start` on an ALREADY-active unit is a no-op
-    # that returns success without re-running ExecStart.
-    #
-    # That no-op does NOT bite today: stop_services() above batches a stop over
-    # every /lib/systemd/system/qmanager-*.service except watchcat, which
-    # includes this unit and releases the latch — so `start` did re-run it. The
-    # correctness of the /tmp ownership seed in qmanager_setup therefore rests
-    # on an exclusion list in a different function. `restart` makes it rest on
-    # nothing: it is identical to `start` on an inactive or not-yet-loaded unit,
-    # and still re-runs ExecStart if that stop is ever narrowed, reordered, or
-    # silently fails. Cheap insurance on a step whose failure mode is invisible
-    # (files keep last boot's ownership; cross-UID writes fail silently).
-    #
-    # Safe to restart mid-install: qmanager_setup is idempotent by design, and
-    # chown/chmod mutate the existing inode in place rather than replacing it,
-    # so a flock held on /run/qmanager_at/at.lock (tied to the open file
-    # description, not the mode bits) and any open fd both survive untouched.
+    # Run the setup oneshot (creates lock files, session dirs, permissions). `restart`, not `start`,
+    # as defence in depth. qmanager-setup.service is Type=oneshot with RemainAfterExit=yes, so systemd
+    # holds it `active` after ExecStart exits (that latch keeps Before=qmanager-poller.service
+    # satisfiable), and `systemctl start` on an already-active unit is a no-op that does not re-run
+    # ExecStart.
+    # Today that does not bite: stop_services() batches a stop over every qmanager-*.service except
+    # watchcat, which releases this unit's latch. But then the correctness of qmanager_setup's /tmp
+    # ownership seed rests on an exclusion list in a different function. `restart` is identical to
+    # `start` on an inactive or unloaded unit, and still re-runs ExecStart if that stop is ever
+    # narrowed, reordered or fails. The failure mode is invisible (files keep last boot's ownership;
+    # cross-UID writes fail silently), so this is cheap insurance.
+    # Safe mid-install: qmanager_setup is idempotent, and chown/chmod mutate the inode in place, so a
+    # flock on /run/qmanager_at/at.lock (tied to the open file description, not the mode bits) and any
+    # open fd survive.
     systemctl restart qmanager-setup 2>/dev/null || true
 
     # Broker after setup (it needs the lock file), before the poller. StartLimitBurst
@@ -4078,10 +3391,9 @@ start_services() {
 
     # Start Discord bot if binary present, config exists, and enabled flag is true
     if [ -x "$BIN_DIR/qmanager_discord" ] && [ -f /etc/qmanager/discord_bot.json ]; then
-        # `|| _dc_enabled=false` is load-bearing: this file runs under `set -e`,
-        # so a corrupt discord_bot.json makes jq exit non-zero and aborts the
-        # installer HERE — mid-OTA, with services already stopped. Matches the
-        # guarded read in the enable block above.
+        # `|| _dc_enabled=false` is load-bearing: under `set -e` a corrupt discord_bot.json makes jq exit
+        # non-zero and aborts the installer mid-OTA with services stopped. Matches the guarded read in
+        # the enable block above.
         _dc_enabled=$(jq -r '.enabled // false' /etc/qmanager/discord_bot.json 2>/dev/null) || _dc_enabled=false
         if [ "$_dc_enabled" = "true" ]; then
             systemctl start qmanager-discord 2>/dev/null || warn "Could not start qmanager-discord"
@@ -4090,19 +3402,16 @@ start_services() {
     fi
     sleep 2
 
-    # Start Traffic Engine ensure timer (armed; payload self-gates on config).
-    # The engine itself starts from its own config gate below (or on next
-    # boot via the unit glob in enable_services).
+    # Start the Traffic Engine ensure timer (armed; the payload self-gates on config). The engine
+    # itself starts from its own config gate below, or on next boot via the unit glob in enable_services.
     systemctl start qmanager-dpi-ensure.timer 2>/dev/null || true
 
-    # Start Traffic Engine if enabled and the binary is provisioned. Mirrors
-    # the Discord bot start guard: binary present AND config enabled. A
-    # missing binary is non-fatal — the engine shows "stopped" in the UI
-    # until the user runs the on-demand install.
+    # Start the Traffic Engine if enabled and the binary is provisioned, like the Discord bot guard.
+    # A missing binary is non-fatal: the UI shows "stopped" until the user runs the on-demand install.
     if [ -x "$BIN_DIR/qmanager_dpi_run" ]; then
         command -v qm_config_get >/dev/null 2>&1 || . "$LIB_DIR/config.sh"
-        # BOTH modes, not just video_optimizer: gating on that key alone meant a
-        # Full Bypass device's engine never came back after an install or OTA.
+        # BOTH modes, not just video_optimizer: gating on that key alone meant a Full Bypass device's
+        # engine never came back after an install or OTA.
         _dpi_enabled=$(qm_config_get video_optimizer enabled 0 2>/dev/null) || _dpi_enabled=0
         if [ "$_dpi_enabled" != "1" ]; then
             _dpi_enabled=$(qm_config_get full_bypass enabled 0 2>/dev/null) || _dpi_enabled=0
@@ -4112,7 +3421,7 @@ start_services() {
         fi
     fi
 
-    # Download ttyd for web console (non-fatal — console is optional)
+    # Download ttyd for web console (non-fatal: console is optional)
     if [ ! -x /usrdata/qmanager/console/ttyd ]; then
         info "Downloading ttyd for web console..."
         /usr/bin/qmanager_console_mgr install 2>/dev/null || warn "ttyd download failed — web console unavailable"
@@ -4160,7 +3469,6 @@ start_services() {
     fi
 }
 
-# --- Health Check ------------------------------------------------------------
 
 # Polls for a live qmanager_poller PID and its status cache (warn-only).
 health_check() {
@@ -4181,7 +3489,6 @@ health_check() {
     fi
 }
 
-# --- AT Stack Check ----------------------------------------------------------
 
 # Sends a test AT command through qcmd. Warn-only so a cold modem doesn't
 # block a successful install from being reported.
@@ -4209,7 +3516,6 @@ at_stack_check() {
     fi
 }
 
-# --- Retire Legacy AT Binaries ---------------------------------------------
 
 # Removes sms_tool and atcli_smd11 (retired in T5.1 S6), each only once its
 # replacement answers; a failed gate keeps the file. Rollback reinstalls both.
@@ -4238,11 +3544,9 @@ retire_legacy_at_binaries() {
     return 0
 }
 
-# --- Dropbear unit body (single source of truth) ------------------------------
 
-# The one place dropbear.service's content is spelled. setup_ssh_early (fresh
-# install) and ensure_dropbear_unit_ordering (OTA) both emit through it, so the
-# two paths cannot drift.
+# The one place dropbear.service's content is spelled. setup_ssh_early (fresh install) and
+# ensure_dropbear_unit_ordering (OTA) both emit through it, so the two paths cannot drift.
 _dropbear_unit_body() {
     cat << 'DBUNITEOF'
 [Unit]
@@ -4263,8 +3567,8 @@ WantedBy=multi-user.target
 DBUNITEOF
 }
 
-# The old body, verbatim. ensure_dropbear_unit_ordering only rewrites a unit
-# byte-identical to this — anything else is someone's own file.
+# The old body, verbatim. ensure_dropbear_unit_ordering only rewrites a unit byte-identical to this;
+# anything else is someone's own file.
 _dropbear_unit_body_legacy() {
     cat << 'DBOLDEOF'
 [Unit]
@@ -4281,9 +3585,8 @@ WantedBy=multi-user.target
 DBOLDEOF
 }
 
-# Atomic write: temp file on the same filesystem, then rename(2), which UBIFS
-# makes atomic. A truncate-in-place `cat >` can leave a zero-length SSH unit on
-# flash if power is lost mid-write, and nothing at boot would recover it.
+# Atomic write: temp file on the same filesystem, then rename(2), which UBIFS makes atomic. A
+# truncate-in-place `cat >` can leave a zero-length SSH unit on flash if power is lost mid-write.
 _write_dropbear_unit() {
     local _dest="$SYSTEMD_DIR/dropbear.service"
     local _tmp="${_dest}.new"
@@ -4295,9 +3598,8 @@ _write_dropbear_unit() {
         warn "Could not stage $_tmp — dropbear.service left unchanged"
         return 1
     fi
-    # Mode is set on the temp file so the unit is never world-writable, not even
-    # for the instant between rename and chmod. `cat >` onto an existing file
-    # would otherwise preserve the old 0666 (F13's umask-0 heredoc mechanism).
+    # Mode is set on the temp file so the unit is never world-writable, even between rename and chmod.
+    # `cat >` onto an existing file would preserve the old 0666 (F13's umask-0 heredoc mechanism).
     chmod 0644 "$_tmp" 2>/dev/null || true
     sync 2>/dev/null || true
 
@@ -4311,24 +3613,19 @@ _write_dropbear_unit() {
     return 0
 }
 
-# --- F10: dropbear boot ordering ----------------------------------------------
 
-# dropbear.service shipped with `After=network.target` and nothing else, despite
-# ExecStart=/opt/sbin/dropbear living on the /opt bind mount, so it raced the
-# mount and was rescued only by Restart=on-failure. Two further hazards measured
-# 2026-09-03 on both devices: the stock 5-failures-in-10s start limit can latch
-# SSH permanently `failed`, and Entware's S51dropbear (still executable, unlike
-# S80lighttpd which F8 disabled) races us for port 22 from rc.unslung with a
-# guard keyed on a pidfile our unit never writes. Full diagnosis and timings:
-# docs/reference/platform-matrix.md, F10.
+# dropbear.service shipped with `After=network.target` and nothing else, though ExecStart=/opt/sbin/dropbear
+# lives on the /opt bind mount, so it raced the mount and was rescued only by Restart=on-failure. Two
+# more hazards, measured on both devices: the stock 5-failures-in-10s start limit can latch SSH
+# `failed` for good, and Entware's S51dropbear (still executable, unlike S80lighttpd, which F8
+# disabled) races us for port 22 from rc.unslung with a guard keyed on a pidfile our unit never
+# writes. Diagnosis and timings: docs/reference/platform-matrix.md, F10.
 #
-# Runs unconditionally from main() — the neutralize_entware_lighttpd /
-# harden_entware_unit_modes precedent — because setup_ssh_early returns early on
-# every OTA, so nothing inside it can reach an already-installed device.
+# Runs unconditionally from main() (like neutralize_entware_lighttpd and harden_entware_unit_modes)
+# because setup_ssh_early returns early on every OTA, so nothing inside it reaches an installed device.
 #
-# Never creates a unit (that stays exclusively in setup_ssh_early, fresh-install
-# only) and never rewrites one it did not write itself. Must never die() or
-# return non-zero: every failure path leaves today's working unit in place.
+# Never creates a unit (only setup_ssh_early does, on fresh install) and never rewrites one it did not
+# write itself. Must never die() or return non-zero: every failure path leaves today's working unit.
 ensure_dropbear_unit_ordering() {
     local _dest="$SYSTEMD_DIR/dropbear.service"
     local _bak="${_dest}.qmbak"
@@ -4336,9 +3633,8 @@ ensure_dropbear_unit_ordering() {
 
     [ -f "$_dest" ] || return 0
 
-    # `|| true` is load-bearing: the installer runs under `set -e` (:42) and a
-    # bare assignment from a failed command substitution would abort the whole
-    # install, which this function must never do.
+    # `|| true` is load-bearing: under `set -e` a bare assignment from a failed command substitution
+    # would abort the whole install.
     _current=$(cat "$_dest" 2>/dev/null) || true
 
     if [ "$_current" = "$(_dropbear_unit_body)" ]; then
@@ -4351,8 +3647,7 @@ ensure_dropbear_unit_ordering() {
         return 0
     fi
 
-    # Written only when absent, so it always holds the true original even if a
-    # later OTA runs this again.
+    # Written only when absent, so it always holds the true original even if a later OTA reruns this.
     if [ ! -f "$_bak" ]; then
         cp "$_dest" "$_bak" 2>/dev/null || true
         chmod 0644 "$_bak" 2>/dev/null || true
@@ -4361,11 +3656,10 @@ ensure_dropbear_unit_ordering() {
     _write_dropbear_unit || return 0
     systemctl daemon-reload 2>/dev/null || true
 
-    # Semantic readback, not LoadState: an unknown lvalue (a directive in the
-    # wrong section) still reads `loaded`, so LoadState cannot see the most
-    # likely authoring error here. Assert the properties systemd actually
-    # parsed. dropbear is deliberately NOT restarted — the running daemon keeps
-    # this session and the OTA alive, and the new unit governs from next boot.
+    # Semantic readback, not LoadState: an unknown lvalue (a directive in the wrong section) still
+    # reads `loaded`, so LoadState cannot see the likeliest authoring error. Assert the properties
+    # systemd parsed. dropbear is deliberately NOT restarted: the running daemon keeps this session
+    # and the OTA alive, and the new unit governs from next boot.
     if _verify_dropbear_unit; then
         info "dropbear.service ordered after opt.mount, before rc.unslung"
         return 0
@@ -4397,9 +3691,8 @@ _verify_dropbear_unit() {
 
     case "$_after" in *" opt.mount "*) : ;; *) return 1 ;; esac
     case "$_before" in *" rc.unslung.service "*) : ;; *) return 1 ;; esac
-    # systemd renders a duration in whatever unit it picks (244 says "1min",
-    # 239 has been seen to say "60s"), so accept either spelling rather than
-    # rolling back a correct unit over formatting.
+    # systemd renders a duration in whatever unit it picks (244 says "1min", 239 has said "60s"), so
+    # accept either spelling rather than rolling back a correct unit over formatting.
     case "$_interval" in 1min|60s) : ;; *) return 1 ;; esac
     [ "$_burst" = "40" ] || return 1
     [ "$_restart" = "2s" ] || return 1
@@ -4407,12 +3700,10 @@ _verify_dropbear_unit() {
     return 0
 }
 
-# --- rc.unslung unit body (single source of truth) ---------------------------
 
-# install_dependencies (fresh install) and ensure_rc_unslung_unit_ordering (OTA)
-# both emit through this, so the two paths cannot drift.
-# Requires=opt.mount only when that unit file exists — a Requires= on a
-# nonexistent unit makes rc.unslung fail to start outright.
+# install_dependencies (fresh install) and ensure_rc_unslung_unit_ordering (OTA) both emit through
+# this, so the two paths cannot drift. Requires=opt.mount only when that unit file exists: a
+# Requires= on a nonexistent unit makes rc.unslung fail to start.
 _rc_unslung_unit_body() {
     printf '%s\n' '[Unit]' 'Description=Start Entware services'
     [ -f "$SYSTEMD_DIR/opt.mount" ] && printf '%s\n' 'Requires=opt.mount'
@@ -4429,8 +3720,8 @@ _rc_unslung_unit_body() {
         'WantedBy=multi-user.target'
 }
 
-# The old body, verbatim. ensure_rc_unslung_unit_ordering only rewrites a unit
-# byte-identical to this — anything else is someone's own file.
+# The old body, verbatim. ensure_rc_unslung_unit_ordering only rewrites a unit byte-identical to
+# this; anything else is someone's own file.
 _rc_unslung_unit_body_legacy() {
     cat << 'RCOLDEOF'
 [Unit]
@@ -4447,8 +3738,8 @@ WantedBy=multi-user.target
 RCOLDEOF
 }
 
-# Atomic write, same rationale as _write_dropbear_unit: temp file + rename(2)
-# so a power loss mid-write never leaves a truncated unit on flash.
+# Atomic write, same rationale as _write_dropbear_unit: temp file + rename(2), so a power loss
+# mid-write never leaves a truncated unit on flash.
 _write_rc_unslung_unit() {
     local _dest="$SYSTEMD_DIR/rc.unslung.service"
     local _tmp="${_dest}.new"
@@ -4473,8 +3764,8 @@ _write_rc_unslung_unit() {
     return 0
 }
 
-# Never creates a unit or rewrites one it didn't write itself, and must never
-# die()/return non-zero — every failure path leaves today's working unit in place.
+# Never creates a unit or rewrites one it did not write itself, and must never die() or return
+# non-zero: every failure path leaves today's working unit in place.
 ensure_rc_unslung_unit_ordering() {
     local _dest="$SYSTEMD_DIR/rc.unslung.service"
     local _bak="${_dest}.qmbak"
@@ -4482,9 +3773,8 @@ ensure_rc_unslung_unit_ordering() {
 
     [ -f "$_dest" ] || return 0
 
-    # `|| true` is load-bearing: the installer runs under `set -e` (:42) and a
-    # bare assignment from a failed command substitution would abort the
-    # whole install, which this function must never do.
+    # `|| true` is load-bearing: under `set -e` a bare assignment from a failed command substitution
+    # would abort the whole install.
     _current=$(cat "$_dest" 2>/dev/null) || true
 
     if [ "$_current" = "$(_rc_unslung_unit_body)" ]; then
@@ -4497,8 +3787,7 @@ ensure_rc_unslung_unit_ordering() {
         return 0
     fi
 
-    # Written only when absent, so it always holds the true original even if
-    # a later OTA runs this again.
+    # Written only when absent, so it always holds the true original even if a later OTA reruns this.
     if [ ! -f "$_bak" ]; then
         cp "$_dest" "$_bak" 2>/dev/null || true
         chmod 0644 "$_bak" 2>/dev/null || true
@@ -4525,9 +3814,9 @@ ensure_rc_unslung_unit_ordering() {
     return 0
 }
 
-# Reads back what systemd parsed, same rationale as _verify_dropbear_unit:
-# an unknown lvalue still reads `loaded`, so LoadState can't see a mis-authored
-# directive. Requires/After are space-separated lists, hence the padded match.
+# Reads back what systemd parsed, as in _verify_dropbear_unit: an unknown lvalue still reads `loaded`,
+# so LoadState cannot see a mis-authored directive. Requires/After are space-separated lists, hence
+# the padded match.
 _verify_rc_unslung_unit() {
     local _requires _after
 
@@ -4543,22 +3832,18 @@ _verify_rc_unslung_unit() {
     return 0
 }
 
-# --- Early SSH Bootstrap (fresh installs only) -------------------------------
-# Runs once, right after install_dependencies (so Entware/dropbear are available)
-# and before the rest of the install. On fresh installs with no existing SSH,
-# installs dropbear, writes a systemd unit, starts it, and sets root's password
-# to a random per-install value (shown once in the summary) so the user can SSH
-# in immediately. Web-UI onboarding overwrites this temporary password later.
+# Runs once, right after install_dependencies (so Entware/dropbear exist) and before the rest of the
+# install. On a fresh install with no SSH, it installs dropbear, writes a systemd unit, starts it, and
+# sets root's password to a random per-install value (shown once in the summary) so the user can SSH
+# in at once. Web-UI onboarding, behind the one-time setup code, overwrites it later.
 #
-# Skips entirely on OTA upgrades (VERSION file present) or when port 22 is
-# already in use by another SSH server.
+# Skips on OTA upgrades (VERSION file present) and when port 22 is already in use by another SSH server.
 
 setup_ssh_early() {
     step "Bootstrap SSH (fresh install)"
 
-    # 1. Fresh-install gate. /etc/qmanager/VERSION only exists from a prior
-    #    successful install. VERSION.pending (written by preflight) is ignored
-    #    on purpose — that's the in-flight marker, not the prior-install marker.
+    # 1. Fresh-install gate. /etc/qmanager/VERSION exists only after a prior successful install.
+    #    VERSION.pending (written by preflight) is ignored on purpose: it marks the in-flight install.
     if [ -f "$CONF_DIR/VERSION" ]; then
         SSH_BOOTSTRAP_STATUS="skipped_ota"
         info "OTA upgrade detected — skipping SSH bootstrap"
@@ -4585,10 +3870,8 @@ setup_ssh_early() {
         return 0
     fi
 
-    # 3. Ensure dropbear is installed. install_dependencies already does this on
-    #    a fresh install, so this is normally a no-op fallback. We still try the
-    #    bundled .ipk first, then Entware, in case install_dependencies failed
-    #    on dropbear specifically.
+    # 3. Ensure dropbear is installed. install_dependencies normally did this, so this is a fallback:
+    #    try the bundled .ipk first, then Entware, in case that step failed on dropbear.
     if ! command -v dropbear >/dev/null 2>&1; then
         if [ -x "$OPKG" ]; then
             if ls "$SRC_DEPS"/dropbear*.ipk >/dev/null 2>&1; then
@@ -4609,9 +3892,8 @@ setup_ssh_early() {
         info "dropbear already installed"
     fi
 
-    # 4. Write the systemd unit. opkg's post-install hook generates RSA/ECDSA/
-    #    ED25519 host keys in /opt/etc/dropbear/, which persists via the
-    #    /usrdata/opt bind mount. dropbear finds them automatically.
+    # 4. Write the systemd unit. opkg's post-install hook generates RSA/ECDSA/ED25519 host keys in
+    #    /opt/etc/dropbear/ (persistent via the /usrdata/opt bind mount), and dropbear finds them.
     if [ ! -f "$SYSTEMD_DIR/dropbear.service" ]; then
         if _write_dropbear_unit; then
             info "Created dropbear.service"
@@ -4621,13 +3903,12 @@ setup_ssh_early() {
         fi
     fi
 
-    # systemctl enable does not work on RM520N-GL — direct symlink instead.
+    # systemctl enable does not work on RM520N-GL: direct symlink instead.
     ln -sf "$SYSTEMD_DIR/dropbear.service" "$WANTS_DIR/dropbear.service"
     systemctl daemon-reload 2>/dev/null || true
 
-    # 5. Block SSH on the cellular WAN before dropbear listens. The installed
-    #    firewall service does not exist yet on a fresh install, so run the
-    #    shipped script; start_services re-applies it via the service later.
+    # 5. Block SSH on the cellular WAN before dropbear listens. The firewall service does not exist yet
+    #    on a fresh install, so run the shipped script; start_services re-applies it via the service.
     if [ -f "$SRC_SCRIPTS/usr/bin/qmanager_firewall" ]; then
         sh "$SRC_SCRIPTS/usr/bin/qmanager_firewall" start 2>/dev/null \
             || warn "Early firewall apply failed — SSH is open on the WAN until services start"
@@ -4635,9 +3916,8 @@ setup_ssh_early() {
 
     # 6. Start dropbear and verify it's active.
     systemctl start dropbear 2>/dev/null || true
-    # Poll rather than `sleep 1`: RestartSec=2s means a single transient failure
-    # (a late /opt) now takes longer to recover than one second, and the old
-    # probe would report a healthy install as failed.
+    # Poll rather than `sleep 1`: RestartSec=2s means a transient failure (a late /opt) takes longer
+    # than a second to recover.
     local _tries=0
     while [ "$_tries" -lt 8 ]; do
         systemctl is-active dropbear >/dev/null 2>&1 && break
@@ -4651,9 +3931,9 @@ setup_ssh_early() {
     fi
     info "dropbear started on port 22"
 
-    # 7. Set root's password to a random per-install value through the shipped
-    #    helper (not installed yet). Never pass it to info()/warn(): the install
-    #    log is world-readable. print_summary shows it once on the console.
+    # 7. Set root's password to a random per-install value through the shipped helper (not installed
+    #    yet). Never pass it to info()/warn(): the install log is world-readable. print_summary shows
+    #    it once on the console.
     local _password _result
     _password=$(head -c 8 /dev/urandom | od -An -tx1 | tr -d ' \n')
     if [ ${#_password} -ne 16 ]; then
@@ -4674,7 +3954,20 @@ setup_ssh_early() {
     info "Root password set to a random temporary value (shown in the summary)"
 }
 
-# --- Summary -----------------------------------------------------------------
+# The first web login sets the QManager and root passwords, so an unclaimed unit
+# (no auth.json) gets a one-time code that print_summary shows. Claimed units are
+# left alone. Safe to run twice: an existing code is kept. Never log the code.
+
+ensure_setup_code() {
+    [ -e "$CONF_DIR/auth.json" ] && return 0
+    [ -x "$BIN_DIR/qmanager_setup_code" ] || return 0
+    if "$BIN_DIR/qmanager_setup_code" --quiet >/dev/null 2>&1; then
+        info "Setup code created for the first login"
+    else
+        warn "Could not create a setup code: run qmanager_setup_code after the install"
+    fi
+}
+
 
 print_summary() {
     # Gateway from the modem's LAN config; qm_lan_read is sourced by normalize_lan_subnet.
@@ -4726,13 +4019,19 @@ print_summary() {
     esac
     printf "\n"
 
-    if [ ! -f "$CONF_DIR/auth.json" ]; then
-        info "First-time setup: you will be prompted to create a password"
+    if [ ! -e "$CONF_DIR/auth.json" ]; then
+        # Console only, and only on a terminal: info() writes the install log, and the
+        # OTA worker (qmanager_update) captures plain output into its logs.
+        printf "  First login needs a one-time setup code. Show it any time with: qmanager_setup_code\n"
+        if [ -t 1 ] && [ -x "$BIN_DIR/qmanager_setup_code" ] && "$BIN_DIR/qmanager_setup_code" >/dev/null 2>&1; then
+            "$BIN_DIR/qmanager_setup_code" | sed 's/^/  /'
+        else
+            printf "  ${YELLOW}Run over SSH as root to read it:${NC} qmanager_setup_code\n"
+        fi
     fi
     printf "\n"
 }
 
-# --- Usage -------------------------------------------------------------------
 
 usage() {
     printf "QManager Installer (RM520N-GL) v%s\n\n" "$VERSION"
@@ -4748,7 +4047,6 @@ usage() {
     printf "  --help             Show this help\n\n"
 }
 
-# --- Main --------------------------------------------------------------------
 
 main() {
     DO_FRONTEND=1; DO_BACKEND=1; DO_ENABLE=1; DO_START=1
@@ -4769,7 +4067,7 @@ main() {
         shift
     done
 
-    # Watchcat lock cleanup on any exit — prevents Tier-4 reboot if installer aborts
+    # Watchcat lock cleanup on any exit: prevents Tier-4 reboot if installer aborts
     trap 'rm -f "$WATCHCAT_LOCK"' EXIT INT TERM
 
     # The install shell inherits umask 0000, so opkg/heredoc files landed 0666.
@@ -4797,62 +4095,51 @@ main() {
     # must be gone before qcmd can open /dev/smd11)
     remove_conflicts
 
-    # ensure_zoneinfo_packages runs even with --skip-packages — OTA upgrades
-    # pass that flag, so gating this behind install_dependencies() would leave
-    # the timezone-apply fix silently broken for every in-app-updated device.
+    # ensure_zoneinfo_packages runs even with --skip-packages: OTA passes that flag, so gating it behind
+    # install_dependencies() would leave timezone-apply broken on in-app-updated devices.
     ensure_zoneinfo_packages
 
-    # install_bundled_binaries runs even with --skip-packages — see its
-    # doc-comment above for why (SMS OTA-upgrade bug root cause).
+    # install_bundled_binaries runs even with --skip-packages; see its doc-comment above.
     install_bundled_binaries
 
-    # install_speedtest_cli runs even with --skip-packages — see its
-    # doc-comment above for why (permanently-dead-Speedtest bug on any device
-    # whose install-time download failed).
+    # install_speedtest_cli runs even with --skip-packages; see its doc-comment above.
     install_speedtest_cli
 
     [ "$DO_PACKAGES" = "1" ] && install_dependencies
 
-    # neutralize_entware_lighttpd runs unconditionally (even with
-    # --skip-packages, mirroring remove_conflicts/ensure_zoneinfo_packages
-    # above) so the OTA path (qmanager_update calls this installer with
-    # --force --skip-packages --no-reboot) also disables S80lighttpd on
-    # already-installed devices, not just fresh installs. It must also run
-    # AFTER install_dependencies: that step's `opkg upgrade/install lighttpd`
-    # re-extracts S80lighttpd with its executable bit restored, which would
-    # silently undo an earlier disable in the same run.
+    # neutralize_entware_lighttpd runs unconditionally (even with --skip-packages, like remove_conflicts
+    # and ensure_zoneinfo_packages), so the OTA path (qmanager_update passes --force --skip-packages
+    # --no-reboot) also disables S80lighttpd on installed devices. It must run AFTER
+    # install_dependencies: that step's `opkg upgrade/install lighttpd` re-extracts S80lighttpd with its
+    # executable bit restored, undoing an earlier disable in the same run.
     neutralize_entware_lighttpd
 
-    # Same unconditional placement, and for the same OTA-reach reason. Runs
-    # after install_dependencies so the units already exist by the time it
-    # chmods them on a fresh install.
+    # Same unconditional placement, for the same OTA-reach reason. After install_dependencies, so the
+    # units exist when it chmods them on a fresh install.
     harden_entware_unit_modes
     harden_world_writable_modes
 
-    # F11 — same unconditional placement and OTA-reach reason. Must run after
-    # install_dependencies, which is where opt.mount is first written on a
-    # fresh install, and before setup_ssh_early so /opt's ordering is settled
+    # F11: same unconditional placement and OTA-reach reason. After install_dependencies (where opt.mount
+    # is first written on a fresh install) and before setup_ssh_early, so /opt's ordering is settled
     # before anything reasons about the SSH unit.
     ensure_usrdata_wait_unit
 
     # Unconditional so OTA repairs a missing /opt/etc/shadow; before SSH setup.
     ensure_entware_account_links
 
-    # SSH bootstrap runs after install_dependencies so Entware + bundled
-    # dropbear .ipk are available, and before stop_services so it never has
-    # to wait on QManager service teardown.
+    # SSH bootstrap runs after install_dependencies (Entware and the bundled dropbear .ipk are available)
+    # and before stop_services, so it never waits on QManager teardown.
     setup_ssh_early
 
-    # F10 — must run AFTER setup_ssh_early (which creates the unit on a fresh
-    # install) and unconditionally, because that function returns early on every
-    # OTA, so this is the only path that reaches an already-installed device.
+    # F10: must run AFTER setup_ssh_early (which creates the unit on a fresh install) and
+    # unconditionally, since that function returns early on every OTA and this is the only path to an
+    # installed device.
     ensure_dropbear_unit_ordering
 
-    # Same unconditional-reach reason as ensure_dropbear_unit_ordering above.
-    # Order between the two doesn't matter to systemd (Before=/After= don't
-    # require the referenced unit to exist yet), but both must run before
-    # stop_services so a broken rc.unslung ordering is fixed even on a run
-    # that never reaches install_dependencies.
+    # Same unconditional-reach reason as ensure_dropbear_unit_ordering above. Order between the two does
+    # not matter to systemd (Before=/After= need not name an existing unit), but both must run before
+    # stop_services so a broken rc.unslung ordering is fixed even on a run that never reaches
+    # install_dependencies.
     ensure_rc_unslung_unit_ordering
 
     # One-time LAN mask fix (/22 -> /24); runs on fresh install and OTA alike.
@@ -4860,16 +4147,12 @@ main() {
 
     stop_services
 
-    # F22 — relocate the auth-backup store out of the www-data-owned
-    # /etc/qmanager. Placement here is load-bearing in two ways, both of which
-    # a natural filing alongside the other migrations in install_backend()
-    # would get wrong; see the function's ORDERING note:
-    #   - BEFORE backup_originals, which creates the store, takes the fresh
-    #     snapshot AND prunes to the newest 5 in one call. Migrating after
-    #     that leaves up to 10 files with no prune pass until the next OTA.
-    #   - OUTSIDE the DO_FRONTEND gate below, so a --backend-only run migrates
-    #     too. Otherwise the password snapshots stay in the swept directory on
-    #     exactly the devices someone is repairing.
+    # F22: relocate the auth-backup store out of the www-data-owned /etc/qmanager. Placement is
+    # load-bearing in two ways (see the function's ORDERING note):
+    #   - BEFORE backup_originals, which creates the store, snapshots AND prunes to 5 in one call;
+    #     migrating after leaves up to 10 files until the next OTA.
+    #   - OUTSIDE the DO_FRONTEND gate below, so a --backend-only run migrates too, instead of leaving
+    #     password snapshots in the swept directory.
     migrate_backup_location
 
     if [ "$DO_FRONTEND" = "1" ]; then
@@ -4879,6 +4162,7 @@ main() {
 
     if [ "$DO_BACKEND" = "1" ]; then
         install_backend
+        ensure_setup_code
         cleanup_legacy_scripts
         install_udev_rules
         [ "$DO_ENABLE" = "1" ] && enable_services
@@ -4894,14 +4178,11 @@ main() {
 
     finalize_version
 
-    # Staging-dir cleanup is intentionally NOT done here. On the OTA path the
-    # worker (qmanager_update) cd's into /tmp/qmanager_stage/qmanager_install
-    # before invoking us and owns removing /tmp/qmanager_stage afterward. If the installer
-    # deleted it here it would (a) race that owner and (b) yank the CWD out from
-    # under whoever is sitting inside it — the OTA worker, or a human who ran
-    # `cd /tmp/qmanager_install && sh install_rm520n.sh` — producing
-    # `getcwd: No such file or directory` and a `(unknown)#` prompt. /tmp is
-    # tmpfs, so any leftover staging is cleared on the next reboot regardless.
+    # Staging-dir cleanup is intentionally NOT done here. On the OTA path the worker (qmanager_update)
+    # cd's into /tmp/qmanager_stage/qmanager_install and removes /tmp/qmanager_stage itself. Deleting it
+    # here would race that owner and pull the CWD out from under the OTA worker or a human who ran
+    # `cd /tmp/qmanager_install && sh install_rm520n.sh`, giving `getcwd: No such file or directory`.
+    # /tmp is tmpfs, so leftovers clear on reboot anyway.
 
     if [ "$DO_REBOOT" = "1" ]; then
         printf "  Rebooting in 5 seconds — press Ctrl+C to cancel...\n\n"

@@ -1,6 +1,6 @@
 # Colour System — roles, hue arithmetic, and the CVD floor
 
-QManager's palette is a **role system**, not a swatch list: every colour in `app/globals.css` answers a question about *what a thing is*, and a surface picks a token by answering that question rather than by picking a colour it likes. `DESIGN.md` > Colors is the binding canon for what each role means and what its OKLCH values are. **This doc is the other half** — the measurements, the arithmetic, and the traps that explain *why* those values are what they are, and which of them must not be "tidied up" by a future pass.
+QManager's palette is a **role system**, not a swatch list: every colour in `app/globals.css` answers a question about *what a thing is*, and a surface picks a token by answering that question rather than by picking a colour it likes. `../../../../docs/product/DESIGN.md` > Colors is the binding canon for what each role means and what its OKLCH values are. **This doc is the other half** — the measurements, the arithmetic, and the traps that explain *why* those values are what they are, and which of them must not be "tidied up" by a future pass.
 
 Read this before adding a colour, retuning one, or looking at a token that seems out of line with its siblings. At least one of them is out of line on purpose.
 
@@ -12,9 +12,9 @@ Read this before adding a colour, retuning one, or looking at a token that seems
 | ----- | ----- |
 | Token definitions (both themes) | `app/globals.css` |
 | Tailwind mappings | `@theme inline` block in the same file |
-| Canon (meanings, values, rules) | `DESIGN.md` > Colors |
+| Canon (meanings, values, rules) | `../../../../docs/product/DESIGN.md` > Colors |
 | Chip roles | `components/ui/badge.tsx` |
-| Separation rule | **Measured, not hue arithmetic** (`DESIGN.md` > The Measured-Separation Rule). The old 40-degree rule is retired; see below |
+| Separation rule | **Measured, not hue arithmetic** (`../../../../docs/product/DESIGN.md` > The Measured-Separation Rule). The old 40-degree rule is retired; see below |
 | CVD collapse floor between two tones | **0.05** simulated separation, on the layer the colour ships on |
 | Signal-quality ramp (the one scale, not a role) | `--quality-{1..5}` / `--quality-{1..5}-bar`; mapped by `components/cellular/signal-quality-display.ts` |
 
@@ -50,19 +50,19 @@ Downlink Rose exists to break that overload. Both direction roles now hold hues 
 
 Three consequences that are easy to get wrong:
 
-- **A capacity or a count takes neither.** An aggregate channel width, a negotiated link rate or a client or carrier count is not a direction. Rose would claim a download it is not, cyan an upload. These were rose and cyan until 2026-08-16 (the old rule gave rose "and capacity" and cyan "and counts"), which made the axis untrue; `DESIGN.md` > Colors > Direction deleted both second meanings. The Radio Information Carriers tile, the antenna-statistics chain-count tile, the Traffic Engine counts and the Ethernet link-rate tile are neutral now (The Neutral-Default Rule).
+- **A capacity or a count takes neither.** An aggregate channel width, a negotiated link rate or a client or carrier count is not a direction. Rose would claim a download it is not, cyan an upload. These were rose and cyan until 2026-08-16 (the old rule gave rose "and capacity" and cyan "and counts"), which made the axis untrue; `../../../../docs/product/DESIGN.md` > Colors > Direction deleted both second meanings. The Radio Information Carriers tile, the antenna-statistics chain-count tile, the Traffic Engine counts and the Ethernet link-rate tile are neutral now (The Neutral-Default Rule).
 - **A directionless figure takes neither.** Latency has no direction, so the speedtest's ping role is neutral. The Loss figure in the dashboard Connection Quality card's footer is neutral ink for the same reason. Its reachability and jitter strips do take success / warning / destructive, because each cell is a verdict against a cut (the configured latency and loss thresholds, or the fixed 15 / 40 ms jitter steps), not a raw series; an unmeasured cell is `surface-container-high`, never green.
 - **Direction always pairs its hue with an arrow glyph.** Hue alone never says which way.
 
-> ⚠️ Residual deviations, tracked in `DESIGN.md` > Migration Deltas (grep `bg-downlink|bg-uplink|text-uplink` over `components app`, 2026-10-06): `BANDWIDTH_DISC` in `components/cellular/radio/summary-tiles.tsx` and `DISC_RATE` in `components/cellular/settings/shapes.ts` still colour a capacity on `bg-downlink`, and the Donate glyph in `components/nav-section.tsx` wears `text-uplink`. All three contradict the rule above. Move them to neutral when you next touch the surface, and correct the comment beside each in the same change.
+> ⚠️ Residual deviations, tracked in `../../../../docs/product/DESIGN.md` > Migration Deltas (grep `bg-downlink|bg-uplink|text-uplink` over `components app`, 2026-10-06): `BANDWIDTH_DISC` in `components/cellular/radio/summary-tiles.tsx` and `DISC_RATE` in `components/cellular/settings/shapes.ts` still colour a capacity on `bg-downlink`, and the Donate glyph in `components/nav-section.tsx` wears `text-uplink`. All three contradict the rule above. Move them to neutral when you next touch the surface, and correct the comment beside each in the same change.
 
 ## The Fact-Is-Info Rule
 
 **A fact worth knowing that is neither a fault nor health uses the `info` role: a filled `Badge variant="info"` with a glyph, shown only while the fact applies.** A grey outline reads as disabled or unavailable, amber as a problem and green as healthy, so none of them can honestly say "this will take a minute" or "this is a preview". `info` is the brand ramp (The Info-Is-Brand Rule), so it adds no hue; and because the chip appears only while the fact holds, the exception wears the fill and the default stays quiet (The Quiet-Default Rule).
 
-> ⚠️ `Badge variant="info"` is `bg-primary-container text-on-primary-container`, the exact pair a promoted `primary-container` row uses, so on such a row the chip dissolves to a bare glyph and a word. Re-ground the chip on the row's own ink (see `.claude/agent-memory/ui-builder/reference-info-chip-dissolves-on-primary-container.md`). `muted`, `success`, `warning` and `destructive` do not collide.
+> ⚠️ `Badge variant="info"` is `bg-primary-container text-on-primary-container`, the exact pair a promoted `primary-container` row uses, so on such a row the chip dissolves to a bare glyph and a word. Re-ground the chip on the row's own ink with `bg-on-primary-container/20`, set by className only on the promoted row: that measures 1.41:1 fill against ground, as a stock chip on a card does (1.39:1), while `/10` and `/12` read as a tint. Dim `text-on-surface-variant` ink on such a row becomes inherited ink at `opacity-90`. `muted`, `success`, `warning` and `destructive` do not collide.
 
-> ℹ️ NOTE — Frequency Locking's "No automatic recovery" chip (`cellular/frequency-locking/freq-lock-hero.tsx`, `verdict.no_recovery`) is `Badge variant="info"` on the amber locked-verdict panel; measured 2026-10-06 (OKLab dE vs the panel 17.0 light / 23.3 dark, ink 8.1:1 / 7.8:1), see `DESIGN.md` > Migration Deltas.
+> ℹ️ NOTE — Frequency Locking's "No automatic recovery" chip (`cellular/frequency-locking/freq-lock-hero.tsx`, `verdict.no_recovery`) is `Badge variant="info"` on the amber locked-verdict panel; measured 2026-10-06 (OKLab dE vs the panel 17.0 light / 23.3 dark, ink 8.1:1 / 7.8:1), see `../../../../docs/product/DESIGN.md` > Migration Deltas.
 
 ## Hue slots, and the retired 40-degree rule
 
@@ -105,7 +105,7 @@ On 2026-08-16 the three identity fills were first toned down from L 0.79–0.81 
 
 The aliases follow their sources: `--info`, `--ring`, `--sidebar-primary` and `--sidebar-ring` track `--primary` (dark 0.605), while `--chart-nr` and `--chart-lte` track the `-on-surface` inks (dark 0.65 and 0.74), not the fills. Retuning one without its aliases silently splits the brand.
 
-The ink-contrast and CVD figures quoted when the interim step landed (ink 7.2–7.7:1; NR and LTE 0.094 apart under protanopia at 0.72 / 0.73, with 0.76 skipped because it measured 0.047) were taken at the earlier values and **have not been re-run** at 0.605 / 0.70. Do not cite them as current. `DESIGN.md` carries the current claim (ink pairs separate in 0 of 28 pairs, both themes).
+The ink-contrast and CVD figures quoted when the interim step landed (ink 7.2–7.7:1; NR and LTE 0.094 apart under protanopia at 0.72 / 0.73, with 0.76 skipped because it measured 0.047) were taken at the earlier values and **have not been re-run** at 0.605 / 0.70. Do not cite them as current. `../../../../docs/product/DESIGN.md` carries the current claim (ink pairs separate in 0 of 28 pairs, both themes).
 
 > ⚠️ Toning a token is not the strongest lever available. Moving a block from a **strong fill** to a **container** was worth roughly a 0.47 lightness drop in dark mode at the interim values, an order of magnitude more than any token nudge. When a surface reads loud, check the role choice before reaching for the value. The Radio Information summary strip is the worked example ([radio-information.md](radio-information.md)).
 
@@ -113,9 +113,9 @@ The ink-contrast and CVD figures quoted when the interim step landed (ink 7.2–
 
 Light-mode `--lte-container` was moved down from **L 0.90**, and ships at **L 0.85** now (`oklch(0.85 0.082 296)`); `--primary-container` is **0.89**.
 
-At 0.90 it measured **0.007** separation from `--primary-container` (then L 0.885) under protanopia simulation. In plain terms: **light-mode NR and LTE were the same object to a red-blind user**, the exact failure mode `DESIGN.md` bans the generic `--chart-1..5` ramp for. The fix took the separation to **0.156** at the 2026-08-16 values (0.855 against 0.885, ink 10.1:1). The shipped lightness gap is wider now (0.04 against 0.03), so the direction is the same, but that figure was not re-measured at the current values.
+At 0.90 it measured **0.007** separation from `--primary-container` (then L 0.885) under protanopia simulation. In plain terms: **light-mode NR and LTE were the same object to a red-blind user**, the exact failure mode `../../../../docs/product/DESIGN.md` bans the generic `--chart-1..5` ramp for. The fix took the separation to **0.156** at the 2026-08-16 values (0.855 against 0.885, ink 10.1:1). The shipped lightness gap is wider now (0.04 against 0.03), so the direction is the same, but that figure was not re-measured at the current values.
 
-This is why the change is filed as a correctness fix. Anyone reverting it on aesthetic grounds is reintroducing a defect, not a preference. Note that `DESIGN.md` also restricts large containers to the functional roles, because identity containers collapse in light mode (8 of 10 pairs), so an identity container is rarely drawn at all; the tokens still have to be right for the places they are.
+This is why the change is filed as a correctness fix. Anyone reverting it on aesthetic grounds is reintroducing a defect, not a preference. Note that `../../../../docs/product/DESIGN.md` also restricts large containers to the functional roles, because identity containers collapse in light mode (8 of 10 pairs), so an identity container is rarely drawn at all; the tokens still have to be right for the places they are.
 
 ## The trap: never equalise `--primary-container` and `--lte-container` in dark
 

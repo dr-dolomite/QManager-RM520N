@@ -4,6 +4,8 @@
   Fill in the sections below, then delete these HTML comments before submitting.
 -->
 
+> A translation pull request is reviewed and applied in the QManager monorepo, not merged in this repository. The author is credited there.
+
 Thanks for improving QManager's translations! 🌐 Every string you localize makes the modem easier to use for someone in their own language. This template is just for translation PRs — walk through it and you're good to go.
 
 ## What language?
@@ -29,6 +31,6 @@ Language + code:
 
 ## Notes
 
-Partial translations are **welcome** — you don't have to translate everything at once. Any string you leave untranslated automatically falls back to English until someone (maybe future you!) fills it in. A partial PR with no hard errors is fully mergeable.
+Partial translations are **welcome** — you don't have to translate everything at once. Any string you leave untranslated automatically falls back to English until someone (maybe future you!) fills it in. A partial PR with no hard errors can be applied in the monorepo, with you credited as its author.
 
 New to this? See **[`docs/CONTRIBUTING-translations.md`](../../docs/CONTRIBUTING-translations.md)** for the full walkthrough.

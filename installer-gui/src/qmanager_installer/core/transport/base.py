@@ -110,7 +110,7 @@ class Transport(ABC):
 
     @abstractmethod
     def describe(self) -> str:
-        """Short human label, e.g. 'ADB 61368cd2' or 'SSH 192.168.225.1'."""
+        """Short human label, e.g. 'ADB <rm520n-unit>' or 'SSH 192.168.225.1'."""
 
     @abstractmethod
     def push(self, local: Path, remote: str) -> None:

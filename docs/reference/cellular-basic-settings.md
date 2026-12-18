@@ -302,6 +302,8 @@ Related: [wan-profile-management.md](wan-profile-management.md) (the profile aut
 
 `AT+QSIMDET=<enable>,<insert_level>` tells the modem to watch the SIM detect pin so a card inserted or removed while the modem is running is noticed, rather than going unnoticed until the next reboot.
 
+On the RM520N-GL, `AT+QSIMDET?` reads `0,1`, so a SIM inserted while the modem runs is not seen until a full power cycle. One blank eUICC slot on the bench read back an all-1s ICCID and IMSI; whether that holds for every blank eUICC is not yet checked (ledger K2.6).
+
 The write **preserves `insert_level` from a read-back** rather than hardcoding it. `settings.sh` issues `AT+QSIMDET?` immediately before the write and extracts the existing level, so a level someone set outside the UI is never silently reset. `insert_level` is not user-exposed.
 
 If that read-back *fails*, the write is skipped rather than guessed at — see [The `sim_detect` read-failure path](#the-sim_detect-read-failure-path).
@@ -430,7 +432,7 @@ Two exports in `components/cellular/settings/shapes.ts`. An active slot is a **f
 
 ICCIDs render as `•••1069` — the last four digits only. **The full number was considered and rejected.** Four digits is enough to tell two cards apart, which is the only question a glance readout answers.
 
-The masking lives in a local `maskIccid()` helper **in the component, not the CGI**: the backend reports the fact it read, and how much of it a given surface shows is a display decision. Tracked SIMs shows more. The tail is `font-mono tabular-nums` — a raw device-emitted identifier is machine voice (DESIGN.md's Machine-Voice Rule), and the tabular figures keep the tail aligned under the tile's own value.
+The masking lives in a local `maskIccid()` helper **in the component, not the CGI**: the backend reports the fact it read, and how much of it a given surface shows is a display decision. Tracked SIMs shows more. The tail is `font-mono tabular-nums` — a raw device-emitted identifier is machine voice (`../../../../docs/product/DESIGN.md`'s Machine-Voice Rule), and the tabular figures keep the tail aligned under the tile's own value.
 
 Visible text stays terse (`SIM 2 •••1069`), so the chip carries an `aria-label` that restates the whole fact as a sentence: *"SIM 2, standby, card ending 1069"* rather than a stream of bullets.
 
@@ -594,7 +596,7 @@ Three states, as every data surface must have: four `TILE_SHAPE.HEIGHT` skeleton
 
 Every tile body is `STRIP.BODY` (`bg-surface-container`); the 52 px disc is the only coloured element, and `Tile` has **no `tone` prop** to make an exception possible. `radio/summary-tiles.tsx` reached this conclusion across five generations: its Gen 2 note measured the full-width tonal slab at 623×212 = 132,033 px² carrying 9,526 px² of ink (7.2 %) and called it "a large empty purple slab"; Gen 5 removed body tint outright. The hero's `bg-primary` rail was that retired slab, and the hero's own JSDoc cited that file as its precedent.
 
-> ⚠️ WARNING: **An unidentified radio takes the neutral disc.** `network.type === ""` means the serving-cell parse produced no identifiable RAT — it is not a synonym for LTE, and it must never claim the 5G blue. `STRIP.DISC_NEUTRAL` is the answer; the Identity-Chip Rule in `DESIGN.md` is why.
+> ⚠️ WARNING: **An unidentified radio takes the neutral disc.** `network.type === ""` means the serving-cell parse produced no identifiable RAT — it is not a synonym for LTE, and it must never claim the 5G blue. `STRIP.DISC_NEUTRAL` is the answer; the Identity-Chip Rule in `../../../../docs/product/DESIGN.md` is why.
 
 #### The SIM tile deliberately overlaps the `sim_slot` control
 
@@ -740,7 +742,7 @@ Worth recording so nobody rebuilds them:
 | A `display: none` measurement | Not present |
 | An untracked ancestor transform | Not present |
 
-The **rAF first-paint guard was deleted** as dead weight. Rendered settled from first paint, the thumb carries only `style="opacity: 1;"` at mount — a `layoutId` node with no predecessor in its stack has no snapshot to animate *from*. The fling its comment described came from the `layoutId` once being a **module constant**, which `useId()` already fixed; the guard has been redundant ever since, and was a live violation of DESIGN.md's Non-Load-Bearing Rule. `transition={transitionStandard}` is now unconditional.
+The **rAF first-paint guard was deleted** as dead weight. Rendered settled from first paint, the thumb carries only `style="opacity: 1;"` at mount — a `layoutId` node with no predecessor in its stack has no snapshot to animate *from*. The fling its comment described came from the `layoutId` once being a **module constant**, which `useId()` already fixed; the guard has been redundant ever since, and was a live violation of `../../../../docs/product/DESIGN.md`'s Non-Load-Bearing Rule. `transition={transitionStandard}` is now unconditional.
 
 ---
 

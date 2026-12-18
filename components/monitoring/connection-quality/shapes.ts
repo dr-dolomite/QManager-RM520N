@@ -1,8 +1,8 @@
-import type { PingProfile, PingProfileTargets } from "@/hooks/use-ping-profile";
-import type { QualityNamedPreset } from "@/types/modem-status";
-
 // Connection Quality: this family's geometry, imported by the loaded views AND
 // their skeletons. Restated here, never imported across families.
+
+import type { PingProfile, PingProfileTargets } from "@/hooks/use-ping-profile";
+import type { QualityNamedPreset } from "@/types/modem-status";
 
 // -----------------------------------------------------------------------------
 // Page shell
@@ -41,10 +41,8 @@ export const FOCUS_RING =
 
 export const PILL_GLYPH = "size-4";
 
-/** The 42px action height every pill button and field shares here. */
-const CONTROL_H = "h-[2.625rem]";
-/** CONTROL_H as a floor, for a row that may wrap; kept literal so Tailwind scans it. */
-const CONTROL_MIN_H = "min-h-[2.625rem]";
+/** The control height every pill button and field shares here: 40px, 44px on a coarse pointer. */
+const CONTROL_H = "h-10 pointer-coarse:h-11";
 
 // -----------------------------------------------------------------------------
 // Groups and eyebrows
@@ -53,11 +51,11 @@ const CONTROL_MIN_H = "min-h-[2.625rem]";
 export const EYEBROW =
   "text-on-surface-variant min-w-0 truncate text-[0.6875rem] leading-[1.125rem] font-semibold tracking-[0.02em] uppercase";
 
-/** An eyebrow over its rows: 9px between them, 5px between rows. */
-export const GROUP = "flex flex-col gap-[0.5625rem]";
+/** An eyebrow over its rows: 8px between them, 4px between rows. */
+export const GROUP = "flex flex-col gap-2";
 /** min-h-5 is the HintIcon trigger, so a head with or without one keeps one height. */
 export const GROUP_HEAD = "flex min-h-5 flex-wrap items-center gap-x-2 gap-y-2 px-1";
-export const ROW_STACK = "flex flex-col gap-[0.3125rem]";
+export const ROW_STACK = "flex flex-col gap-1";
 
 /** The pending-edit marker in the card foot. */
 export const DELTA = "text-primary text-[0.6875rem] font-semibold tracking-[0.06em] uppercase";
@@ -93,7 +91,7 @@ export const PROFILE_INTERVAL_SEC: Record<PingProfile, number> = {
   quiet: 10,
 };
 
-/** One leg: a 28px number disc beside its 42px field, the error under the field. */
+/** One leg: a 28px number disc beside its control-height field, the error under the field. */
 export const LEG = {
   ROOT: "flex flex-col gap-1",
   ROW: "flex items-center gap-3",
@@ -103,8 +101,7 @@ export const LEG = {
 } as const;
 
 /** A probe target is an identifier the device echoes back verbatim, so mono. */
-const FIELD_H = `${CONTROL_H} pointer-coarse:h-11`;
-export const FIELD_MONO = `${FIELD_H} min-w-0 flex-1 font-mono text-[0.84375rem] font-medium`;
+export const FIELD_MONO = `${CONTROL_H} min-w-0 flex-1 font-mono text-[0.84375rem] font-medium`;
 
 /** Indented past the disc and gap, so it starts at the field's edge. */
 export const FIELD_ERROR = "text-destructive-on-surface pl-10 text-xs leading-relaxed";
@@ -113,9 +110,14 @@ export const FIELD_ERROR = "text-destructive-on-surface pl-10 text-xs leading-re
 // Pill rows, restated from Cellular Information's ROW_SHAPE
 // -----------------------------------------------------------------------------
 
+const ROW_BASE =
+  "flex min-h-10 min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-0.5 rounded-pill bg-surface-container px-4 text-[0.8125rem] leading-5 font-semibold";
+
 /** Wraps like the dashboard PillRow: on a phone the value drops under its key instead of cutting it. */
 export const ROW = {
-  ROOT: `flex ${CONTROL_MIN_H} min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-0.5 rounded-pill bg-surface-container px-4 py-[0.3125rem] text-[0.8125rem] leading-5 font-semibold`,
+  ROOT: `${ROW_BASE} py-2`,
+  /** The custom-limit row hosts a 32px input, so it takes py-1 to stay as tall as its 40px neighbours. */
+  ROOT_FIELD: `${ROW_BASE} py-1`,
   KEY: "text-on-surface-variant min-w-0",
   VALUE: "ml-auto flex min-w-0 items-center gap-1.5 whitespace-nowrap tabular-nums",
   QUIET: "text-on-surface-variant font-medium",
@@ -177,7 +179,7 @@ export const CUSTOM_RANGE = {
 
 /** Eyebrow left, the preset pill right; below 32rem the Select wraps to its own line. */
 export const METRIC_HEAD =
-  "flex min-h-[2.625rem] flex-wrap items-center gap-x-3 gap-y-[0.5625rem] pl-1";
+  "flex min-h-10 pointer-coarse:min-h-11 flex-wrap items-center gap-x-3 gap-y-2 pl-1";
 
 // -----------------------------------------------------------------------------
 // Conditions
@@ -204,9 +206,9 @@ export const SKELETON_LOCAL = {
   VERDICT: "inline-block h-[1.375rem] w-28 rounded-pill align-middle",
   EYEBROW: "h-3 w-24 rounded-inline",
   DISC: "size-7 flex-none rounded-pill",
-  FIELD: `${FIELD_H} min-w-0 flex-1 rounded-field`,
+  FIELD: `${CONTROL_H} min-w-0 flex-1 rounded-field`,
   ROW_TEXT: "h-3 rounded-inline",
-  /** SegmentedField's 42px track; full width where the Select stands in for it. */
+  /** SegmentedField's control-height track; full width where the Select stands in for it. */
   SEGMENT: `${CONTROL_H} w-full rounded-pill @lg/card:w-72`,
   ACTION: `${CONTROL_H} w-36 rounded-pill`,
 } as const;

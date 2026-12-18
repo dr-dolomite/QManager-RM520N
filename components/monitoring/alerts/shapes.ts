@@ -1,7 +1,7 @@
-import type { BadgeVariant } from "@/components/ui/badge";
-
 // Alerts — the /monitoring/alerts family's geometry and tone contract.
 // Skeletons import the same constants the loaded views do (Skeleton-Mirror).
+
+import type { BadgeVariant } from "@/components/ui/badge";
 
 // -----------------------------------------------------------------------------
 // Page shell
@@ -10,7 +10,6 @@ import type { BadgeVariant } from "@/components/ui/badge";
 /** The route wrapper. Container queries key off `@container/main`. */
 export const PAGE_ROOT = "@container/main flex flex-col gap-5 px-4 pb-6 lg:px-6";
 
-/** The lucide glyph inside a header pill. */
 export const PILL_GLYPH = "size-4";
 
 /**
@@ -35,7 +34,6 @@ export const BENTO_AREA = {
 // Card shells
 // -----------------------------------------------------------------------------
 
-/** 16px radius, no hairline, the whisper carrying the edge. */
 export const CARD_SHELL =
   "@container/card gap-5 rounded-card border-0 bg-card py-6 shadow-[var(--shadow-whisper)]!";
 
@@ -51,13 +49,13 @@ export const CARD_DESC = "text-on-surface-variant text-sm";
 // components/cellular/radio/cellular-information-card.tsx
 // -----------------------------------------------------------------------------
 
-const COVERAGE_ROW_HEIGHT = "min-h-[2.625rem]";
+const COVERAGE_ROW_HEIGHT = "min-h-10";
 
 export const COVERAGE_ROW = {
-  STACK: "flex flex-col gap-[0.3125rem]",
+  STACK: "flex flex-col gap-1",
   HEIGHT: COVERAGE_ROW_HEIGHT,
   /** A tile while it may wrap; a pill once the card is wide enough to hold one line. */
-  ROOT: `flex ${COVERAGE_ROW_HEIGHT} flex-wrap items-center justify-between gap-x-4 gap-y-1.5 rounded-tile bg-surface-container px-4 py-[0.5625rem] @lg/card:flex-nowrap @lg/card:rounded-pill`,
+  ROOT: `flex ${COVERAGE_ROW_HEIGHT} flex-wrap items-center justify-between gap-x-4 gap-y-1.5 rounded-tile bg-surface-container px-4 py-2 @lg/card:flex-nowrap @lg/card:rounded-pill`,
   EVENT: "flex min-w-0 items-center gap-2.5 text-[0.8125rem] font-semibold",
   EVENT_GLYPH: "text-on-surface-variant size-4 flex-none",
   VIA: "ml-auto flex flex-wrap items-center justify-end gap-1.5",
@@ -94,8 +92,8 @@ export type RailDotTone = keyof typeof RAIL_DOT_TONE;
 // Fields
 // -----------------------------------------------------------------------------
 
-/** 42px, the `Input` primitive's height, for the skeleton box. */
-const FIELD_HEIGHT = "h-[2.625rem]";
+/** The `Input` primitive's height (40px, 44px on a coarse pointer), for the skeleton box. */
+const FIELD_HEIGHT = "h-10 pointer-coarse:h-11";
 
 export const FIELD = {
   ROW: "flex flex-col gap-[7px]",
@@ -103,7 +101,7 @@ export const FIELD = {
   LABEL: "text-[0.8125rem] font-semibold",
   HINT: "text-on-surface-variant text-xs leading-[1.5]",
   HEIGHT: FIELD_HEIGHT,
-  /** Pinned at the primitive's 42px so no flex or grid rule can shrink a field. */
+  /** Pinned at the primitive's height so no flex or grid rule can shrink a field. */
   SHELL: `${FIELD_HEIGHT} shrink-0 text-sm`,
   /** A stronger invalid ring than the primitive's own. */
   INVALID: "aria-invalid:ring-[3px] aria-invalid:ring-destructive/50",
@@ -138,10 +136,10 @@ export const PANEL = {
   SUB: "text-on-surface-variant text-xs",
   SECTION_LABEL:
     "text-on-surface-variant pt-1.5 text-xs font-medium tracking-[0.04em] uppercase",
-  TICKS: "flex flex-col gap-[0.3125rem]",
+  TICKS: "flex flex-col gap-1",
 } as const;
 
-const TICK_ROW_HEIGHT = "min-h-[2.625rem]";
+const TICK_ROW_HEIGHT = "min-h-10 pointer-coarse:min-h-11";
 
 /** A routing tick: event left, checkbox right, the whole pill is the target. */
 export const TICK_ROW = {
@@ -149,8 +147,8 @@ export const TICK_ROW = {
   ROOT: `flex ${TICK_ROW_HEIGHT} items-center justify-between gap-4 rounded-pill bg-surface-container pr-2 pl-4 text-[0.8125rem] font-semibold`,
   INTERACTIVE:
     "cursor-pointer has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring",
-  /** 20px box inside a 42px row; the fill eases on the quick token. */
-  BOX: "m-[0.6875rem] size-5 rounded-[6px] transition-[background-color,border-color,color] duration-[var(--duration-quick)] ease-[var(--ease-quick)] motion-reduce:transition-none",
+  /** 20px box inside a 40px row; the fill eases on the quick token. */
+  BOX: "m-2.5 size-5 rounded-[6px] transition-[background-color,border-color,color] duration-[var(--duration-quick)] ease-[var(--ease-quick)] motion-reduce:transition-none",
   REASON: "text-on-surface-variant pr-2 text-xs font-medium",
 } as const;
 
@@ -172,7 +170,6 @@ export const FOOT = {
 /** One day's block of rows. 6px apart, no hairline rules. */
 export const LOG = "flex flex-col gap-1.5";
 
-/** The stack of day blocks. */
 export const LOG_STACK = "flex flex-col gap-3";
 
 /** Restated from Network Events: the list scrolls inside the card past about ten rows. */
@@ -312,7 +309,7 @@ export const SKELETON = {
   /** A Badge's 22px box. */
   CHIP: "h-[1.375rem] rounded-pill",
   /** A `size="action"` Button. */
-  ACTION: "h-[2.625rem] rounded-pill",
+  ACTION: "h-10 pointer-coarse:h-11 rounded-pill",
   /** A text placeholder takes the small role radius, not the row's. */
   LINE: "rounded-inline",
 } as const;

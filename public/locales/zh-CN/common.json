@@ -1509,5 +1509,11 @@
     "strong_label": "使用强密码",
     "strong_hint_label": "关于强密码",
     "strong_hint": "需要包含大写字母、小写字母和数字。"
+  },
+  "christmas": {
+    "title": "圣诞快乐",
+    "title_second_line": "新年快乐",
+    "message": "愿假期里信号满格、延迟低、调制解调器稳定运行。感谢你今年使用 QManager。",
+    "dismiss": "谢谢，你也是"
   }
 }

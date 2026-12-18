@@ -16,13 +16,13 @@ QManager is a modern web-based GUI that runs **on the Quectel RM520N-GL modem it
 | [Frontend Guide](FRONTEND.md) | React components, hooks, pages, routing, and UI patterns |
 | [Backend Guide](BACKEND.md) | CGI shell scripts, poller/daemons, systemd services, shared libraries |
 | [API Reference](API-REFERENCE.md) | Complete CGI endpoint reference with request/response schemas |
-| [Design System](DESIGN-SYSTEM.md) | Developer reference (shadcn setup, component inventory, responsive recipes, theming mechanism). Visual authority is root [`DESIGN.md`](../DESIGN.md) |
+| [Design System](../../../docs/product/DESIGN-SYSTEM.md) | Developer reference (shadcn setup, component inventory, responsive recipes, theming mechanism). Visual authority is [`DESIGN.md`](../../../docs/product/DESIGN.md) |
 | [Deployment Guide](DEPLOYMENT.md) | Building the static export and installing onto the RM520N-GL |
 | [Contributing Translations](CONTRIBUTING-translations.md) | Non-developer guide to adding/completing a language with the `bun run lang` toolkit (pairs with [reference/i18n.md](reference/i18n.md)) |
 | [RM520N-GL Architecture](rm520n-gl-architecture.md) | Platform internals, Entware bootstrap, lighttpd, boot sequence, AT handling, troubleshooting |
 | [reference/](reference/) | Per-feature and per-subsystem operational notes (AT transport, data usage counter, WAN profiles, SIM profiles, connection watchdog, Discord bot, custom DNS, antenna alignment and statistics, timezone, the pre-auth splash + login screens, auth rate limiting, icon system, colour system, cross-UID `/tmp` file ownership, install/runtime internals). See [reference/README.md](reference/README.md) for the index. |
 
-> ℹ️ NOTE: Product/vision docs (`PRODUCT.md`), the visual design system (`DESIGN.md`), and the working agreement / platform golden rules (`CLAUDE.md`) live in the **repo root**, not in `docs/`.
+> ℹ️ NOTE: Product/vision docs (`../../../docs/product/PRODUCT.md`) and the visual design system (`../../../docs/product/DESIGN.md`) live in the monorepo's `docs/product/`, and the working agreement / platform golden rules (`CLAUDE.md`) live in the edition root, not in `docs/`.
 
 ---
 
@@ -122,4 +122,12 @@ QManager/
 ```
 
 See [Architecture](ARCHITECTURE.md) for detailed diagrams and data flow explanations.
+
+## Writing these docs
+
+When a UI section changes, rewrite its description in place instead of appending before and after notes. Keep a do-not-restore note only for an arrangement a future contributor would plausibly reintroduce, as in [alerts.md](reference/alerts.md) (line 630).
+
+The commit message records what happened in a change. A reference doc keeps only what a future maintainer needs, including do-not-restore notes, and cites line-pinned source anchors instead of commit narrative.
+
+Before documenting a lock, flag or marker file, grep for every writer, reader and deleter and name the writer. A writer in source is not a working guard until the deployed binary runs it.
 </content>

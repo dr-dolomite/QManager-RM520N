@@ -1,5 +1,6 @@
 #!/bin/sh
-# check.sh — Auth status check (used by login page for setup detection).
+# check.sh: reports whether setup is required, the caller is signed in, or the device is locked out.
+# The login and setup pages call it before showing a form.
 _SKIP_AUTH=1
 . /usr/lib/qmanager/cgi_base.sh
 
@@ -9,7 +10,7 @@ cgi_headers
 # Bodies are printf, not jq -n: fixed shapes on a per-page-load endpoint, and
 # the layout below is byte-for-byte what jq pretty-prints (2-space, LF).
 if is_setup_required; then
-    printf '{\n  "authenticated": false,\n  "setup_required": true\n}\n'
+    printf '{\n  "authenticated": false,\n  "setup_required": true,\n  "setup_code_required": true\n}\n'
     exit 0
 fi
 
@@ -19,11 +20,9 @@ if [ -n "$_token" ] && qm_validate_session "$_token"; then
     exit 0
 fi
 
-# Additive disclosure: an anonymous caller may learn the device is currently
-# rate-limited (used by app/page.tsx and use-auth.ts to avoid showing an
-# enabled login button that would just 429). qm_get_rate_limit_status is the
-# READ-ONLY half of the limiter — it never extends or resets a lockout, so a
-# page refresh during a lockout cannot itself prolong it.
+# An anonymous caller may learn the device is locked out, so the login page does not offer a
+# button that would just 429. qm_get_rate_limit_status only reads the limiter, so a page
+# refresh cannot extend a lockout.
 qm_get_rate_limit_status
 _rl_locked=$?
 

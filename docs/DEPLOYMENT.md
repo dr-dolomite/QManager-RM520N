@@ -252,6 +252,7 @@ cat /etc/qmanager/VERSION
 ├── VERSION                # Installed version (written atomically at install end)
 ├── VERSION.pending        # Present during install; mv'd to VERSION on success
 ├── auth.json              # Password hash + salt
+├── setup_code             # One-time first-login code (only while auth.json is missing)
 ├── profiles/              # Custom SIM profiles
 ├── tower_lock.json
 ├── imei_backup.json
@@ -320,7 +321,7 @@ find scripts -name "*.sh" -exec sed -i 's/\r$//' {} \;
 ### CGI Returns Empty Response
 
 1. **Check line endings** — CRLF is the #1 cause of silent CGI failures
-2. **Check permissions** — CGI scripts need `chmod +x`
+2. **Check permissions** — CGI scripts need `chmod +x`. A blanket `chmod` over the web tree strips the execute bit from every CGI script and breaks every endpoint, so when hand-deploying assets, normalize modes on everything except `cgi-bin`.
 3. **Check syntax** — Run `sh -n /usrdata/qmanager/www/cgi-bin/quecmanager/<script>.sh`
 4. **Check logs** — `cat /tmp/qmanager.log | tail -50`
 
@@ -343,8 +344,11 @@ grep "poller" /tmp/qmanager.log
 ### Authentication Issues
 
 ```bash
-# Reset password (run on device)
+# Reset password (run on device); prints a new one-time setup code and link
 /usr/bin/qmanager_reset_password
+
+# Show the first-login setup code again (only while no password is set)
+/usr/bin/qmanager_setup_code
 
 # Check session directory
 ls /tmp/qmanager_sessions/
@@ -412,6 +416,9 @@ bash /tmp/qmanager_install/install_rm520n.sh
 The installer is idempotent — re-running updates rather than duplicates. It handles:
 - Stopping existing services (filesystem-driven scan of `/lib/systemd/system/qmanager-*.service`, batched into a single `systemctl stop` call so systemd shuts them down in parallel; long-running daemons set `TimeoutStopSec=10` so a wedged service caps the wait at 10s instead of systemd's 90s default)
 - Removing orphaned daemons/units/libs not present in the current source tree (`cleanup_legacy_scripts`)
+- Never deletes files under `/etc/qmanager`, which is additive only. A feature that removes one must add a named prune step to `install_backend()`, which runs on every install and OTA.
+- Strips CRLF only from files that are not ELF binaries (`install_file` sniffs the first four bytes), so a binary and a shell script can swap at the same path without installer changes.
+- Copies `scripts/usr/lib/qmanager/` by glob, so a new file there needs no installer edit. A library committed there reaches the device at the next install, even with no caller. Check the device before calling such a file absent.
 - Removing conflicting packages (`socat`, `socat-at-bridge`) even with `--skip-packages`
 - Deploying the bundled first-party binaries (`qmanager_atd` with its `qsms` link, `qmanager_discord`) even with `--skip-packages` — `install_bundled_binaries()` runs unconditionally in `main()`, so an OTA/in-app "Software Update" upgrade (which always passes `--skip-packages`) still refreshes them; each copy is skipped via `cmp -s` when the on-device binary is already byte-identical, avoiding a needless UBIFS write. Entware/opkg packages (jq, dropbear, sudo, lighttpd) stay gated inside `install_dependencies()` and are the *only* thing `--skip-packages` actually skips
 - Re-enabling services (symlink-gated: services are only re-enabled if their `multi-user.target.wants/` symlink existed pre-upgrade — no UCI involved on this platform). Exception: `qmanager-atd.service` is boot-linked and started on every RM520N-GL and RG501Q-EU install, and its unit is removed on a definite model outside `RM520N*|RG501Q*`
@@ -504,8 +511,11 @@ ls /usr/lib/qmanager/cgi_base.sh
 ### Authentication Issues
 
 ```bash
-# Reset password (run on device as root)
+# Reset password (run on device as root); prints a new one-time setup code and link
 /usr/bin/qmanager_reset_password
+
+# Show the first-login setup code again (only while no password is set)
+/usr/bin/qmanager_setup_code
 
 # Check session directory
 ls /tmp/qmanager_sessions/

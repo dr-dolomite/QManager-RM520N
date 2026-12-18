@@ -431,7 +431,7 @@ entry point ever moves, the guarantee is forced to move with it.
 
 `build_installer.py` regenerates `src/qmanager_installer/ui/tokens.css` from
 `app/globals.css` on every build, so the installer's look cannot drift from
-`DESIGN.md`. The UI is authored purely against those `var()` references — no
+`../../../../docs/product/DESIGN.md`. The UI is authored purely against those `var()` references — no
 literal colour, no raw duration.
 
 **It must extract THREE top-level blocks, not two:** `@theme inline`, the first

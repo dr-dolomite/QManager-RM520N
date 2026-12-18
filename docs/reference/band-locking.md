@@ -362,4 +362,4 @@ The card interpolates `shortName` into `toast.locked_success` / `toast.unlocked_
 - [antenna-alignment.md](antenna-alignment.md) — the shared `condition-screen.tsx` and `signal-quality-display.ts` primitives
 - [at-command-transport.md](at-command-transport.md) — `qcmd` exit-status semantics the watcher relies on
 - [i18n.md](i18n.md) — the locale pipeline and `i18n:check`
-- `DESIGN.md` > Named Rules (Consistent-Layout, Glyph-Disc, Skeleton-Mirror, One-Scale)
+- `../../../../docs/product/DESIGN.md` > Named Rules (Consistent-Layout, Glyph-Disc, Skeleton-Mirror, One-Scale)

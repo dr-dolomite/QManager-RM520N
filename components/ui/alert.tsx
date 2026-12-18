@@ -1,3 +1,5 @@
+// Alert primitive: an inline notice with an optional icon.
+
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 
@@ -16,7 +18,7 @@ import { cn } from "@/lib/utils"
 // equivalent that could win; every glyph passes `size` explicitly instead. See
 // docs/reference/icon-system.md > The sizing gotcha.
 const alertVariants = cva(
-  "relative w-full rounded-lg border px-4 py-3 text-sm grid has-[>svg]:grid-cols-[calc(var(--spacing)*4)_1fr] has-[>[data-slot=material-symbol]]:grid-cols-[calc(var(--spacing)*4)_1fr] grid-cols-[0_1fr] has-[>svg]:gap-x-3 has-[>[data-slot=material-symbol]]:gap-x-3 gap-y-0.5 items-start [&>svg]:size-4 [&>svg]:translate-y-0.5 [&>[data-slot=material-symbol]]:translate-y-0.5 [&>svg]:text-current [&>[data-slot=material-symbol]]:text-current",
+  "relative w-full rounded-field border px-4 py-3 text-sm grid has-[>svg]:grid-cols-[calc(var(--spacing)*4)_1fr] has-[>[data-slot=material-symbol]]:grid-cols-[calc(var(--spacing)*4)_1fr] grid-cols-[0_1fr] has-[>svg]:gap-x-3 has-[>[data-slot=material-symbol]]:gap-x-3 gap-y-0.5 items-start [&>svg]:size-4 [&>svg]:translate-y-0.5 [&>[data-slot=material-symbol]]:translate-y-0.5 [&>svg]:text-current [&>[data-slot=material-symbol]]:text-current",
   {
     variants: {
       variant: {

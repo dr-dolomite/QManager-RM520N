@@ -192,7 +192,7 @@ The retired `update-status-card.tsx` shipped a `SegmentedProgress` component and
 track whose inline width was hardcoded to 60% while downloading and 90% while verifying. Those
 numbers measured nothing. They were a picture of a measurement over data that does not exist.
 
-Per DESIGN.md's Loader-and-Dots Rule, fill bars are reserved for data visualisation and
+Per `../../../../docs/product/DESIGN.md`'s Loader-and-Dots Rule, fill bars are reserved for data visualisation and
 step-based progress uses a spinner plus dot indicators. **The four ladder discs are the dot
 indicators.** Do not substitute a `MetricBar`, a `Progress`, or an indeterminate bar; the honest
 signal here is which row is spinning.
@@ -457,7 +457,7 @@ the anchor.
 
 | State | Reached when | Treatment |
 | ----- | ------------ | --------- |
-| **Loading** | `isLoading` — before the first read settles | Band tile skeletons, `AnchorCardSkeleton`, `NotesCardSkeleton`. The action pill is a `SKELETON.ACTION` placeholder, without which the header jumps by 42px plus its gap |
+| **Loading** | `isLoading` — before the first read settles | Band tile skeletons, `AnchorCardSkeleton`, `NotesCardSkeleton`. The action pill is a `SKELETON.ACTION` placeholder, without which the header jumps by a control height plus its gap |
 | **Unreachable** | `error && !updateInfo` | `ConditionBlock tone="destructive"`, `ServerOffIcon`, `role="alert"`, with a retry, plus the raw error beneath it in `ERROR_STATE.DETAIL` (mono) |
 | **Check failed** | a failure with data in hand | The page stays whole; the anchor card carries a destructive `NOTICE` with the backend's own sentence |
 | **Empty — no changelog** | no `changelog` / `current_changelog` | `ConditionBlock tone="neutral"`, `FileTextIcon` — never a blank panel |
@@ -505,7 +505,7 @@ Both dialogs write their two directions separately via `DIALOG_MOTION`, because 
 
 **`shapes.ts` RESTATES the family's numbers rather than importing them.** A sibling shape module
 is not a shared library; the *design system's numbers* are. `components/system-settings/shapes.ts`
-holds the same 104px tile, the same 42px pill, the same focus ring — and this module declares its
+holds the same 104px tile, the same 40px (44px coarse) pill, the same focus ring — and this module declares its
 own copies rather than importing them.
 
 ### Two invariants a reviewer will otherwise "correct" back

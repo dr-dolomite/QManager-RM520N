@@ -1,3 +1,5 @@
+// Toggle group primitive (Radix), a row of toggles that share state.
+
 "use client"
 
 import * as React from "react"
@@ -36,6 +38,7 @@ function ToggleGroup({
       data-spacing={spacing}
       style={{ "--gap": spacing } as React.CSSProperties}
       className={cn(
+        // Left as legacy: the canon names no role radius for this, so it waits for its own decision.
         "group/toggle-group flex w-fit items-center gap-[--spacing(var(--gap))] rounded-md data-[spacing=default]:data-[variant=outline]:shadow-xs",
         className
       )}

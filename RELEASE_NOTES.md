@@ -1,21 +1,24 @@
-# 🚀 QManager RM520N BETA v0.1.19
+# 🚀 QManager RM520N BETA v0.1.20
 
-This release fixes fresh installs, which v0.1.18 stopped partway through with a checksum error, and speeds up internet outage detection.
+This release fixes the Watchdog's last-resort reboot, which never happened and left the modem offline.
 
 > One-click OTA from **System Settings → Software Update** if you're on v0.1.5 or newer.
 
 ## 🛠️ Improvements
 
-- **Faster, steadier internet check** — When the first probe target stops answering, the other three are now tried at the same time, so a failing check takes about 4 seconds instead of up to 13, and the **sensitive** profile reacts much sooner. (`qmanager_ping` runs the fallback legs in parallel, uses fewer process forks per cycle, and times the debounce from the start of the first failing probe.)
-- **Packet loss and jitter no longer reset** — Switching to a backup target no longer wipes the latency history on the dashboard and **Monitoring → Connection Quality**, so loss and jitter stay meaningful on a flaky link. (The history ring records which leg answered; jitter only compares samples from the same target.)
+- **First login needs a setup code** — A new modem can no longer be claimed by whoever opens the web page first. The installer prints a one-time setup code and a link that fills it in, and the setup page asks for it before the first password. Lost it? Run `qmanager_setup_code` on the modem; `qmanager_reset_password` prints a fresh one. Modems that already have a password are unchanged. (`/etc/qmanager/setup_code`, deleted after use; wrong codes count toward the login lockout.)
+- **Look and feel** — Fields, selects and buttons now share one 40px height (44px on touch screens) with rounder 12px corners, and menus, dialogs and cards follow one shared corner scale. The Italian firmware label, the weekday pills and the carrier-aggregation labels now fit. (Page controls and the shared UI components moved to one control family, and the field radius is 12px.)
 
 ## 🐛 Fixes
 
-- **Fresh installs work again** — On a modem without Entware, the v0.1.18 installer stopped with "SHA-256 mismatch … discarding download" and never finished. It now installs normally; upgrades were never affected. (The pinned checksum for Entware's `opkg` was wrong; it now matches the file the mirror serves.)
+- **Watchdog reboot works again** — When **Monitoring → Watchdog** reached its last step, it logged "Rebooting system" but the modem never rebooted, and the Watchdog then stopped watching until you rebooted by hand. The reboot now happens, and if it ever fails the Watchdog logs "Reboot failed" and keeps watching. (The reboot ran in the background and was stopped together with the `qmanager-watchcat` service when it exited.)
+- **Radio restart waits for the modem** — The Watchdog's radio restart step no longer fails at once when the modem is still busy after the network re-register step; it waits about a minute for the modem to answer, and skips the restart if the internet came back meanwhile.
+- **Uninstall removes everything** — Uninstalling no longer leaves `/usrdata/qmanager` behind. The Traffic Engine binary folder now goes on every uninstall, and `--purge` also removes the data usage counters. The uninstall log at `/tmp/qmanager_uninstall.log` now keeps every step; it used to delete itself partway through. It also clears the Discord alert spool folder and counts its steps right. Reinstalling or updating now restores the `speedtest` command when the Speed Test binary is still on the modem and matches the expected file, without downloading it again.
+- **Software Update offers only real releases** — **System Settings → Software Update** could list the `language-packs` release as the newest version, although it cannot be installed. It is now skipped, so only QManager releases are offered. (Only `vX.Y.Z` tags count, in the update check and in automatic updates.)
 
 ## 📥 Installation
 
-### Upgrading from v0.1.18
+### Upgrading from v0.1.19
 
 **System Settings → Software Update** → Download → Install. No SSH/ADB needed. All settings preserved.
 

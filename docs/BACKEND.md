@@ -199,6 +199,8 @@ All paths are relative to the repository root. The source tree mirrors the devic
 | `dependencies/qmanager_atd` | `/usr/bin/qmanager_atd` (+ `qcmd`, `qsms` symlinks) | AT/SMS/QMI broker (Rust, static musl armhf) |
 | `dependencies/ttyd` | `/usrdata/qmanager/console/ttyd` | Web terminal binary (ARMv7) |
 
+**`lighttpd.conf` is copied over on every install and OTA.** Runtime edits are lost. A new lighttpd module must be added to `server.modules` in the shipped file, and its Entware package installed by a step that runs under `--skip-packages`. Otherwise an upgraded device fails to start lighttpd.
+
 **Note on `qmanager_smd11_udev.sh`:** The source path (`scripts/etc/udev/scripts/`) is deliberately outside `scripts/usr/lib/qmanager/` to prevent the installer's glob copy from resetting its execute bit to 644. The installer copies it to `/usr/lib/qmanager/` with explicit `chmod +x`.
 
 ---
@@ -231,7 +233,9 @@ Session tokens are 64-char hex strings (256 bits). Session TTL is 3600 seconds.
 
 | Function | Description |
 |----------|-------------|
-| `is_setup_required` | Returns 0 if `auth.json` is missing or empty (first-run state) |
+| `is_setup_required` | Returns 0 only if `auth.json` is missing (first-run state); an empty file counts as set up |
+| `qm_setup_code_check <code>` | First-login code gate: 0 match, 1 wrong or empty, 2 no code on the unit |
+| `qm_setup_code_consume` | Delete the one-time setup code once the password is saved |
 | `qm_generate_salt` | Generate a 32-char hex salt from `/dev/urandom` |
 | `qm_hash_password <pw> <salt>` | SHA-256 hash of `salt+password` |
 | `qm_timing_safe_compare <a> <b>` | Constant-time string comparison via awk |
@@ -263,6 +267,8 @@ _SKIP_AUTH=1   # set only for auth/* endpoints
 ```
 
 PATH is exported at source time to include `/opt/bin:/opt/sbin:/usr/bin:/usr/sbin:/bin:/sbin`.
+
+lighttpd passes `Authorization` and custom `X-` headers to CGI, but curl drops `Authorization` when it follows the http-to-https redirect. Probe header-authenticated endpoints over https directly.
 
 | Function | Description |
 |----------|-------------|
@@ -308,6 +314,8 @@ File-backed key-value config store. Replaces UCI for RM520N-GL. Config file: `/e
 | `qm_config_section <section>` | Return entire section as a JSON object |
 
 **Note on `qm_config_get` and `false`:** Uses `// empty` which treats `false` as absent. All values in this config are strings or integers, never boolean `false`, so this is safe. If a future field needs boolean `false`, use the explicit null-check pattern instead.
+
+**No rename or migration step.** `config.sh` has `get`, `set`, `delete` and `delete_section`, and `qm_config_init` only seeds a missing file. A renamed key therefore reads as its default on every device that took an OTA, until `install_rm520n.sh` copies the old value across, as `migrate_watchcat_fail_threshold` does for `max_failures`.
 
 ### 4.5 `email_alerts.sh`
 
@@ -879,6 +887,12 @@ It exists because `msmtprc` moved into the root-only secrets store: the CGI used
 
 Resets the QManager web UI password. Interactive utility; typically invoked via SSH.
 
+#### `qmanager_setup_code`
+
+**Location:** `/usr/bin/qmanager_setup_code`
+
+Creates, shows or rotates the one-time code that the first login needs (`/etc/qmanager/setup_code`, 0600, owner `www-data`). Root only; refuses once `auth.json` exists. `qmanager_reset_password` runs it with `--new`; the installer runs it with `--quiet`. See [Auth rate limiting](reference/auth-rate-limiting.md#first-login-setup-code).
+
 #### `qmanager_timezone_apply`
 
 **Location:** `/usr/bin/qmanager_timezone_apply`
@@ -1327,6 +1341,7 @@ Cleared on every reboot (tmpfs). Files pre-created by `qmanager_setup` are marke
 | Path | Description |
 |------|-------------|
 | `/etc/qmanager/auth.json` | Password hash + salt (mode 600) |
+| `/etc/qmanager/setup_code` | One-time first-login code, only while `auth.json` is missing (mode 600, owner `www-data`, deleted on use) |
 | `/etc/qmanager/qmanager.conf` | Main JSON config (watchcat, settings, update sections) |
 | `/etc/qmanager/VERSION` | Current installed version string (e.g., `v0.1.5`) |
 | `/etc/qmanager/VERSION.pending` | Written at install preflight; `mv`'d to VERSION on success; stale file indicates a crash |
@@ -1430,6 +1445,8 @@ A plain file (not a flock file). When this file exists, watchcat enters LOCKED s
 - `install_rm520n.sh` (during installer run)
 
 Cleaned up by watchcat's `ExecStopPost` and by `rm -f` in the update worker's EXIT trap.
+
+**Shell `flock` on BusyBox.** `exec 9< lockfile` then `flock -x -n 9` works on BusyBox 1.31.1. A read-only fd is enough, and the lock lives on the open file description, so it survives `( worker & )` and the parent's exit.
 
 ### PID File Singleton Pattern
 
@@ -1545,6 +1562,12 @@ For more detail on the CGI request/response schemas, see `API-REFERENCE.md`.
 
 ## 13. Development Guidelines
 
+- Under `#!/bin/sh`, BusyBox may lack `seq`, `realpath`, `column`, `tput`, `printf -v` and `mapfile`; BusyBox `grep` returns 2 on an error, and `tr` ignores a FILE argument and waits on stdin. `&>` is a defect only in a `#!/bin/sh` script; scripts that use Bash on purpose may use it.
+- Use one trap for cleanup, `trap cleanup EXIT INT TERM`, since a second `trap` on the same signal silently replaces the first.
+- Build JSON with `jq` (`jq -n --arg ...`), never by string concatenation, since a quote or backslash in a value breaks the output.
+- Long CGI work double-forks and detaches so the response returns at once, and the frontend polls a `/tmp` progress file. A CGI never reboots inside the response.
+- CGI scripts source `cgi_base.sh`, which exports a full PATH, sources `platform.sh` and handles session auth. lighttpd's CGI PATH leaves out `/opt/bin`, so a script never sets its own PATH or its own auth.
+
 ### Adding a New CGI Endpoint
 
 1. Create `scripts/www/cgi-bin/quecmanager/<category>/<name>.sh`.
@@ -1621,6 +1644,10 @@ file scripts/usr/bin/qmanager_setup
 
 **jq `//` treats `false` as absent.** `jq -r '.enabled // "false"'` returns `"false"` even when `.enabled` is explicitly `false` in JSON. Use `if . == null then "false" else tostring end` for boolean fields. This pattern appears throughout the codebase and is documented in `config.sh` and `tower_lock_mgr.sh`.
 
+**`x=$(fn)` exits the shell under `set -e`.** When fn returns nonzero, the shell exits, even in a sourced library. Write `x=$(fn || printf '%s' "$fallback")` instead.
+
+**A jq `// default` on a key the producer no longer writes yields the default string, never null.** A documented null fallback can then be unreachable. Document the complete producer key set instead.
+
 **`fs.protected_regular=1` log-truncation failures.** If a CGI script (www-data) creates a `/tmp` file and a root daemon later tries to truncate it (e.g., `: > "$LOG_FILE"`), the kernel blocks the open — root gets **no override** here. Fix: use `rm -f` before creating the file (as in `qmanager_update`), or pre-create the file `root:root 0666` in `qmanager_setup`. Note the direction: this sysctl only ever blocks a caller from a **www-data-owned** file in `/tmp`, and the caller it blocks is root. www-data being unable to write a root-owned file is a plain mode-bit problem, not this.
 
 **CRLF in Windows-edited files.** `.gitattributes` sets `eol=lf` for `.sh`, `.service`, and sudoers files. If you edit with a Windows tool that bypasses git's filter, CRLF will silently break script parsing and sudoers. Check with `file <script>` before committing. The installer's `sed -i 's/\r$//'` pass catches this on deploy but the source should always be clean.
@@ -1657,13 +1684,21 @@ These quirks are easy to miss when porting code from a typical GNU/Linux box. Ev
 
 **`awk` is BusyBox awk.** Probe shows `length()`, indexed arrays, `gensub()`, `systime()`, `strftime()` all available. Does **not** accept `--version` (silent stderr). For one-off scripts this is rich enough — but do not assume full gawk: `--posix`, `--re-interval`, GNU `printf %a`, `getline` over pipes with `|&` may behave differently.
 
+BusyBox awk on both devices supports `split()` with a literal one-character separator, `gsub()` on array elements, `tolower()`, `next` inside a pattern block, and alternation in regex.
+
+**`${var:offset:length}` works in `/bin/sh`.** BusyBox ash on these devices accepts it. This is an observation, and the ban on bash-only syntax above still holds.
+
 **`tar` is BusyBox tar (1.31.1).** Only short flags: `c|x|t -ZzJjahmvokO -f -C -T -X --exclude`. **Missing:** `--owner=`, `--group=`, `--transform=`, `--newer-mtime=`, `--exclude-from`, `--mode=`. Backup/restore code that relies on these will silently misbehave or refuse the option.
 
 **`xmlstarlet` is NOT installed.** Earlier docs imply `xmlstarlet` is the tool for `/etc/data/mobileap_cfg.xml`; **it is not present** on stock RM520N-GL. Use **`xmllint`** (`/usr/bin/xmllint`, system-bundled) for queries, or `sed`/`awk` for simple in-place edits. If a feature requires xmlstarlet, the installer must `opkg install xmlstarlet` from Entware first.
 
 **`date` cannot do nanoseconds or relative-time parsing.**
-- `date +%N` returns the **literal string `%N`** (no expansion). For sub-second timestamps, use `date +%s` (seconds only).
+- `date +%N` returns the **literal string `%N`** (no expansion). For sub-second timestamps, use `date +%s` (seconds only). `%3N` is returned literally too, and bash 3.2 has no `$EPOCHREALTIME` or `$EPOCHSECONDS` either, so time anything in whole seconds.
 - `date -d 'now - 1 hour'` returns `invalid date` — BusyBox date has no GNU date-string parser. Compute offsets in shell: `$(( $(date +%s) - 3600 ))` and feed back via `date -d @<epoch>` (this **does** work).
+
+**`diff` prints unified output.** BusyBox `diff` on the RM520N-GL emits `---`, `+++` and `@@` hunks, so a filter written for the normal format (`<` and `>` lines) matches nothing.
+
+**Measure binaries under the daemon's `PATH`, not an SSH shell's.** `/etc/profile.d/qmanager-path.sh` puts `/opt/bin` and `/opt/sbin` first for SSH logins, while the poller and lighttpd run with `/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`, so an SSH probe can find an Entware binary the daemon never sees. See [reference/connection-quality.md](reference/connection-quality.md) for the `timeout` case this broke.
 
 **`mktemp --tmpdir=` is unsupported.** Use the template form: `mktemp /tmp/qmanager_foo.XXXXXX`.
 

@@ -1,3 +1,13 @@
+// =============================================================================
+// SmsCenterComponent — the SMS surface
+// =============================================================================
+// Page header, then ONE card holding two panes (Card-Wrapped Surface Rule).
+// Opening a thread pushes `/cellular/sms/?thread=<encodeURIComponent(addr)>`, so Back leaves
+// the THREAD and a thread is deep-linkable. There is no `[addr]` segment: `output: "export"`
+// cannot enumerate sender addresses at build time. The query value is the RAW stored
+// address, the same string every fetch, delete, reply and mark-read call receives.
+// =============================================================================
+
 "use client";
 
 import * as React from "react";
@@ -60,39 +70,13 @@ function excerptOf(text: string): string {
   return `${text.slice(0, DELETE_EXCERPT_MAX)}…`;
 }
 
-/**
- * Debounce before a new received message in the OPEN thread is marked read.
- * See the effect near the bottom of this component.
- */
+/** Debounce before a new received message in the OPEN thread is marked read. */
 const MARK_READ_DEBOUNCE_MS = 800;
 
-// =============================================================================
-// SmsCenterComponent — the SMS surface
-// =============================================================================
-// Page header, then ONE card holding two panes. The card is still the unit the
-// page grid arranges (DESIGN.md > The Card-Wrapped Surface Rule); what is new
-// is a two-pane interior.
-//
-// ## Routing
-//
-// Opening a thread pushes `/cellular/sms/?thread=<encodeURIComponent(addr)>`,
-// so Back leaves the THREAD rather than the page and a thread is deep-linkable.
-// A `[addr]` dynamic segment is not available here: `next.config.ts` sets
-// `output: "export"` and `generateStaticParams` cannot enumerate arbitrary
-// sender addresses at build time.
-//
-// The query value is the RAW stored address, percent-encoded. It is the same
-// string every fetch / delete / reply / mark-read call downstream receives.
-// =============================================================================
-
 /**
- * The split point, in px, matching `@3xl/main` (48rem).
- *
- * Layout itself is pure CSS container queries: the panes show and hide without
- * JS, so a first paint before the observer fires is already correct. This
- * number exists only so the pane transition can pick the right gesture: a
- * horizontal push when one pane replaces the other, and a plain content swap
- * when both are on screen and nothing actually moves.
+ * The split point in px, matching `@3xl/main` (48rem). Layout is pure CSS container queries;
+ * this only lets the pane transition pick a push (one pane replaces the other) or a plain
+ * swap (both on screen).
  */
 const SPLIT_PX = 768;
 
@@ -153,12 +137,9 @@ export default function SmsCenterComponent() {
     ? (allViews.find((v) => v.addr === openAddr) ?? null)
     : null;
 
-  // The fetched detail carries the address it was fetched FOR. Without that,
-  // switching A -> B rendered B's first frames with A's detail still merged in
-  // (a ghost of the previous thread), then swapped it out when B's fetch
-  // landed. Deriving both `detail` and `isLoadingThread` from the tag means a
-  // thread switch can never see another thread's messages, not even for one
-  // render.
+  // The fetched detail carries the address it was fetched FOR. Deriving `detail` and
+  // `isLoadingThread` from that tag means a thread switch never renders the previous
+  // thread's messages, even for one frame.
   const [detailState, setDetailState] = React.useState<{
     addr: string | null;
     messages: SmsMessage[];
@@ -175,17 +156,14 @@ export default function SmsCenterComponent() {
     !listView &&
     !pendingSends.some((p) => isSameAddr(p.addr, openAddr));
 
-  // The list may have no row for this address (a deep link to something that
-  // is no longer stored). Identity is then read off the detail's own first
-  // message and `addr` stays the raw key we were handed.
+  // The list may have no row for this address (a deep link to something no longer stored):
+  // identity then comes from the detail's first message and `addr` stays the raw key.
   const openView = React.useMemo(() => {
     if (listView) return listView;
     if (!openAddr) return null;
     if (detail.length > 0) return threadViewFromMessages(openAddr, detail);
-    // A Forward... that targets a number with no existing thread: there is no
-    // list row and no history yet, but there IS a pending optimistic send for
-    // it, and that send needs somewhere to render. An empty-messages view is a
-    // real destination, not the "this thread is gone" state below.
+    // A Forward... to a number with no thread yet still has a pending optimistic send to
+    // render, so an empty-messages view is a real destination, not the "gone" state below.
     if (pendingSends.some((p) => isSameAddr(p.addr, openAddr))) {
       return threadViewFromMessages(openAddr, []);
     }
@@ -260,13 +238,9 @@ export default function SmsCenterComponent() {
   );
 
   // ---- navigation ---------------------------------------------------------
-  // Direction of the last pane change, set by the two navigation handlers.
-  //
-  // Deriving it from the previous `openAddr` would mean reading a ref during
-  // render, which React's own lint rule rightly forbids. A browser Back that
-  // bypasses `closeThread` therefore leaves this at "none" and the panes cut
-  // rather than push: a graceful degradation, and the in-card back button
-  // always goes through the handler.
+  // Direction of the last pane change, set by the two navigation handlers. It is not derived
+  // from the previous `openAddr`, which would read a ref during render. A browser Back that
+  // bypasses `closeThread` leaves it at "none", so the panes cut instead of pushing.
   const [direction, setDirection] = React.useState<"in" | "out" | "none">(
     "none",
   );
@@ -559,7 +533,7 @@ export default function SmsCenterComponent() {
                   variant="tonal-neutral"
                   size="icon"
                   aria-label={t("sms.center.actions.more")}
-                  className="size-[2.625rem]"
+                  className="size-10"
                 >
                   <MaterialSymbol name="more_vert" size={18} />
                 </Button>

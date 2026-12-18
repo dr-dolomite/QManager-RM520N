@@ -1,3 +1,6 @@
+// Restore pipeline dialog: shows each backup section moving through a restore, and
+// holds the dialog open until the run is terminal.
+
 "use client";
 
 import { useTranslation } from "react-i18next";
@@ -295,7 +298,7 @@ export function RestorePipelineDialog({
         ) : null}
 
         {/* Reserved height so the action swap never resizes the dialog. */}
-        <DialogFooter className="min-h-[2.625rem]">
+        <DialogFooter className="min-h-10 pointer-coarse:min-h-11">
           {terminal ? (
             <Button size="action" onClick={onClose}>
               {t(`${K}.close`)}

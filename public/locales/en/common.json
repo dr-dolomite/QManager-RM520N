@@ -1509,5 +1509,11 @@
     "strong_label": "Use strong password",
     "strong_hint_label": "About strong passwords",
     "strong_hint": "Requires uppercase, lowercase, and numeric characters."
+  },
+  "christmas": {
+    "title": "Merry Christmas",
+    "title_second_line": "and a happy new year",
+    "message": "Strong signal, low ping, and a calm modem through the holidays. Thank you for running QManager this year.",
+    "dismiss": "Thanks, you too"
   }
 }

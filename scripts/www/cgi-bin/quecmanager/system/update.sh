@@ -1,32 +1,15 @@
 #!/bin/sh
+# CGI endpoint for checking, staging, installing, rolling back, and configuring
+# QManager software updates via GitHub Releases.
 . /usr/lib/qmanager/cgi_base.sh
 . /usr/lib/qmanager/config.sh
 . /usr/lib/qmanager/semver.sh
 . /usr/lib/qmanager/downloader.sh
 . /usr/lib/qmanager/system_validate.sh
-# =============================================================================
-# update.sh — CGI Endpoint: Software Update (GET + POST)
-# =============================================================================
-# GET:                   Check for updates via GitHub Releases API
-# GET action=status:     Read update progress from status file
-# POST action=download:  Stage a version (download + SHA-256 verify)
-# POST action=install_staged: Install the staged tarball
-# POST action=install:   Legacy one-step install (used by auto-updater)
-# POST action=save_prerelease: Toggle pre-release preference
-# POST action=save_auto_update: Configure auto-update schedule
-#
-# Config: UCI quecmanager.update.*
-# State:  /tmp/qmanager_update.json, /tmp/qmanager_update.pid
-#         /tmp/qmanager_stage/{qmanager.tar.gz,version} (root-owned, 0711)
-#
-# Endpoint: GET/POST /cgi-bin/quecmanager/system/update.sh
-# =============================================================================
 
 qlog_init "cgi_system_update"
 cgi_headers
 cgi_handle_options
-
-# --- Configuration -----------------------------------------------------------
 
 GITHUB_REPO="dr-dolomite/QManager-RM520N"
 VERSION_FILE="/etc/qmanager/VERSION"
@@ -35,8 +18,6 @@ UPDATES_DIR="/etc/qmanager/updates"
 STATUS_FILE="/tmp/qmanager_update.json"
 PID_FILE="/tmp/qmanager_update.pid"
 UPDATER="/usr/bin/qmanager_update"
-
-# --- Helpers -----------------------------------------------------------------
 
 get_current_version() {
     if [ -f "$VERSION_FILE" ]; then
@@ -54,7 +35,6 @@ ensure_update_config() {
     qm_config_init
 }
 
-# Check if an update process is already running
 check_lock() {
     if [ -f "$PID_FILE" ]; then
         local pid
@@ -72,22 +52,16 @@ check_lock() {
     fi
 }
 
-# Fetch URL to a file, capturing HTTP headers for rate-limit detection.
-# Transport is curl or wget, whichever the device has (see downloader.sh).
-# Header format differs between the two — the rate-limit parsing below uses
-# case-insensitive grep so it works with either.
+# Transport is curl or wget (see downloader.sh); rate-limit parsing below uses
+# case-insensitive grep to handle both header formats.
 http_api_fetch() {
     local url="$1" out_file="$2" header_file="$3" timeout="${4:-15}"
     qm_download_headers "$url" "$out_file" "$header_file" "$timeout"
 }
 
-# =============================================================================
-# GET — Check for updates / Read status
-# =============================================================================
 if [ "$REQUEST_METHOD" = "GET" ]; then
     action=$(echo "$QUERY_STRING" | sed -n 's/.*action=\([^&]*\).*/\1/p')
 
-    # --- Status polling ---
     if [ "$action" = "status" ]; then
         if [ -f "$STATUS_FILE" ]; then
             cat "$STATUS_FILE"
@@ -97,16 +71,14 @@ if [ "$REQUEST_METHOD" = "GET" ]; then
         exit 0
     fi
 
-    # --- Reboot ack: /reboot/ page tells the OTA worker it has loaded ---
-    # Worker waits up to REBOOT_ACK_TIMEOUT for this file before rebooting,
-    # so the static reboot page is in browser memory before the device dies.
+    # The /reboot/ page calls reboot_ack once loaded so the OTA worker waits until
+    # the page is in browser memory before rebooting.
     if [ "$action" = "reboot_ack" ]; then
         touch /tmp/qmanager_reboot_ack 2>/dev/null
         jq -n '{"success":true}'
         exit 0
     fi
 
-    # --- Update check ---
     qlog_info "Checking for updates"
     ensure_update_config
 
@@ -115,13 +87,12 @@ if [ "$REQUEST_METHOD" = "GET" ]; then
     auto_enabled=$(uci_update_get auto_update_enabled "0")
     auto_time=$(uci_update_get auto_update_time "03:00")
 
-    # Query GitHub Releases API with header capture for rate-limit detection
     api_url="https://api.github.com/repos/$GITHUB_REPO/releases"
     tmp_body="/tmp/qm_update_api_body.json"
     tmp_headers="/tmp/qm_update_api_headers.txt"
     rm -f "$tmp_body" "$tmp_headers"
 
-    # Detect stale pending-version file (previous install interrupted before reboot)
+    # A leftover VERSION.pending means a previous install was interrupted before reboot.
     pending_version=""
     if [ -f "$VERSION_PENDING" ]; then
         pending_version=$(tr -d '[:space:]' < "$VERSION_PENDING" 2>/dev/null)
@@ -153,9 +124,7 @@ if [ "$REQUEST_METHOD" = "GET" ]; then
         exit 0
     fi
 
-    # Check for rate limiting (HTTP 403)
     if grep -qi "403 Forbidden\|HTTP/[0-9.]* 403" "$tmp_headers" 2>/dev/null; then
-        # Try to parse reset time
         reset_ts=$(grep -i 'x-ratelimit-reset' "$tmp_headers" | sed 's/.*: *//;s/\r//' | head -1)
         wait_msg="Rate limit reached. Try again later."
         if [ -n "$reset_ts" ]; then
@@ -194,18 +163,16 @@ if [ "$REQUEST_METHOD" = "GET" ]; then
     api_response=$(cat "$tmp_body" 2>/dev/null)
     rm -f "$tmp_body" "$tmp_headers"
 
-    # Filter by pre-release preference
+    # Ignore non-version releases (such as language-packs); avoid regex for jq builds without oniguruma.
     if [ "$include_prerelease" = "1" ]; then
-        release_filter='.[0]'
+        release_filter='[ .[] | select(((.tag_name // "") | startswith("v"))) ] | .[0]'
     else
-        release_filter='[ .[] | select(.prerelease == false) ] | .[0]'
+        release_filter='[ .[] | select(.prerelease == false and ((.tag_name // "") | startswith("v"))) ] | .[0]'
     fi
 
-    # Extract release info
     latest_tag=$(echo "$api_response" | jq -r "$release_filter | .tag_name // empty")
     changelog=$(echo "$api_response" | jq -r "$release_filter | .body // empty")
 
-    # Extract current version's changelog from the same API response
     current_changelog=""
     if [ -n "$current_version" ] && [ "$current_version" != "0.0.0" ]; then
         current_changelog=$(echo "$api_response" | jq -r \
@@ -213,7 +180,6 @@ if [ "$REQUEST_METHOD" = "GET" ]; then
             '[ .[] | select(.tag_name == $cv) ] | .[0].body // empty')
     fi
 
-    # Detect staged download state
     download_state="null"
     staged_tarball="/tmp/qmanager_stage/qmanager.tar.gz"
     staged_version_file="/tmp/qmanager_stage/version"
@@ -234,10 +200,9 @@ if [ "$REQUEST_METHOD" = "GET" ]; then
             '{status: $status, version: $version, message: $message, size: $size}')
     fi
 
-    # Build available_versions list from API response
     available_versions=$(echo "$api_response" | jq \
         --arg cv "$current_version" \
-        '[ .[] | {
+        '[ .[] | select(((.tag_name // "") | startswith("v"))) | {
             tag: .tag_name,
             has_assets: ((.assets | length) > 0),
             asset_size: (if (.assets | length) > 0 then
@@ -246,7 +211,6 @@ if [ "$REQUEST_METHOD" = "GET" ]; then
             is_current: (.tag_name == $cv)
         }]')
 
-    # Download URL from GitHub Releases (stable, redirect handled by curl -L)
     download_url=""
     if [ -n "$latest_tag" ]; then
         download_url="https://github.com/${GITHUB_REPO}/releases/download/${latest_tag}/qmanager.tar.gz"
@@ -298,9 +262,6 @@ if [ "$REQUEST_METHOD" = "GET" ]; then
     exit 0
 fi
 
-# =============================================================================
-# POST — Install / Rollback / Save preferences
-# =============================================================================
 if [ "$REQUEST_METHOD" = "POST" ]; then
     cgi_read_post
 
@@ -310,8 +271,7 @@ if [ "$REQUEST_METHOD" = "POST" ]; then
         exit 0
     fi
 
-    # Release tags: letters, digits, ".", "_", "-"; no leading dot or dash, no "..".
-    # Keeps "../" out of the release URLs built below.
+    # Reject path traversal and odd characters before interpolating tags into release URLs.
     is_safe_tag() {
         case "$1" in
             ""|.*|-*|*..*|*[!A-Za-z0-9._-]*) return 1 ;;
@@ -319,7 +279,6 @@ if [ "$REQUEST_METHOD" = "POST" ]; then
         return 0
     }
 
-    # --- Save pre-release preference ---
     if [ "$ACTION" = "save_prerelease" ]; then
         ensure_update_config
         enabled=$(printf '%s' "$POST_DATA" | jq -r '(.enabled) | if . == null then empty else tostring end')
@@ -328,7 +287,6 @@ if [ "$REQUEST_METHOD" = "POST" ]; then
         exit 0
     fi
 
-    # --- Save auto-update preference ---
     if [ "$ACTION" = "save_auto_update" ]; then
         ensure_update_config
         enabled=$(printf '%s' "$POST_DATA" | jq -r '(.enabled) | if . == null then empty else tostring end')
@@ -340,15 +298,14 @@ if [ "$REQUEST_METHOD" = "POST" ]; then
         esac
         qm_valid_hhmm "$auto_time" || { cgi_error "invalid_value" "time must be HH:MM format"; exit 0; }
 
-        # Config write plus the live timer arm/disarm (lib: system_validate.sh). A helper
-        # hiccup logs but never fails the save; the config is what the auto-updater re-checks.
+        # Writes config and arms/disarms the live timer (system_validate.sh); a timer
+        # hiccup logs but never fails the save.
         qm_update_save_auto "$enabled" "$auto_time"
 
         cgi_success
         exit 0
     fi
 
-    # --- Download update (stage without installing) ---
     if [ "$ACTION" = "download" ]; then
         check_lock
 
@@ -368,7 +325,6 @@ if [ "$REQUEST_METHOD" = "POST" ]; then
         exit 0
     fi
 
-    # --- Install staged tarball ---
     if [ "$ACTION" = "install_staged" ]; then
         check_lock
 
@@ -382,7 +338,6 @@ if [ "$REQUEST_METHOD" = "POST" ]; then
         exit 0
     fi
 
-    # --- Install update ---
     if [ "$ACTION" = "install" ]; then
         check_lock
 
@@ -394,13 +349,12 @@ if [ "$REQUEST_METHOD" = "POST" ]; then
             cgi_error "missing_url" "download_url is required"; exit 0
         fi
 
-        # Respond immediately, spawn background updater (double-fork)
+        # Double-fork so the CGI response returns immediately while the updater runs.
         jq -n '{"success":true,"status":"starting"}'
         ( sudo -n "$UPDATER" install "$download_url" "$version" "$download_size" </dev/null >/dev/null 2>&1 & )
         exit 0
     fi
 
-    # --- Rollback ---
     if [ "$ACTION" = "rollback" ]; then
         check_lock
 

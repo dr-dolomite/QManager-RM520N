@@ -99,7 +99,7 @@ cgi_success() {
 # a trailing space inside the value.
 #
 # Probed identical on both targets, 2026-08-30: BusyBox 1.31.1 (RM520N-GL,
-# 61368cd2) and 1.29.3 (RG501Q-EU, b7e3d6f1) agree on `tr -d '\000-\037'`,
+# <rm520n-unit>) and 1.29.3 (RG501Q-EU, <rg501q-unit>) agree on `tr -d '\000-\037'`,
 # on the two sed passes, and on `printf '%s'` leaving backslashes alone.
 _cgi_json_escape() {
     printf '%s' "$1" \

@@ -1,3 +1,5 @@
+// Input group: one field shell that hosts a control plus leading or trailing addons.
+
 "use client"
 
 import * as React from "react"
@@ -21,7 +23,7 @@ function InputGroup({
         // The group is the field (SHELL resolution): it carries fill and ring, its control stays transparent.
         fieldVariants({ host }),
         "group/input-group relative flex items-center",
-        "h-[2.625rem] has-[>textarea]:h-auto",
+        "h-10 pointer-coarse:h-11 has-[>textarea]:h-auto",
 
         // Variants based on alignment.
         "has-[>[data-align=inline-start]]:[&>input]:pl-2",

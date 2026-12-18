@@ -11,13 +11,20 @@ import { StepWebPort } from "./steps/step-web-port";
 import { StepDone } from "./steps/step-done";
 import type { PendingMove } from "@/lib/web-port";
 
-// Steps: 1 Welcome, 2 Password (required), 3 Network mode, 4 Connection, 5 Bands, 6 Web port, 7 Done.
-// Steps 3-6 are skippable; each registers the submit fn the shell's Continue calls.
+// Runs first-time onboarding: holds the step index and the setup code, and calls the submit fn
+// the current step registered when the shell's Continue is pressed. Only the password step is required.
 
 type AsyncVoidFn = () => Promise<void>;
 type SyncVoidFn = () => void;
 
-export function OnboardingWizard() {
+interface OnboardingWizardProps {
+  // The one-time code from the installer link, held here so Back and Continue keep it.
+  setupCodeRequired: boolean;
+  setupCode: string;
+  onSetupCodeChange: (code: string) => void;
+}
+
+export function OnboardingWizard({ setupCodeRequired, setupCode, onSetupCodeChange }: OnboardingWizardProps) {
   const [currentStep, setCurrentStep] = useState(1);
   const [isLoading, setIsLoading] = useState(false);
   const [passwordValid, setPasswordValid] = useState(false);
@@ -74,6 +81,9 @@ export function OnboardingWizard() {
           onLoadingChange={setIsLoading}
           onSubmitRef={registerSubmit}
           onValidityChange={setPasswordValid}
+          setupCodeRequired={setupCodeRequired}
+          setupCode={setupCode}
+          onSetupCodeChange={onSetupCodeChange}
         />
       )}
 

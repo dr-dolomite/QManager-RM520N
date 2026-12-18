@@ -1,3 +1,5 @@
+// Info tip: a hover-previewable popover on an icon trigger.
+
 "use client";
 
 import * as React from "react";
@@ -6,12 +8,8 @@ import { Popover as PopoverPrimitive } from "radix-ui";
 import { cn } from "@/lib/utils";
 import { MaterialSymbol } from "@/components/ui/material-symbol";
 
-// =============================================================================
-// HintIcon: the info tip (DESIGN.md > Components > Copy & Help)
-// =============================================================================
-// A popover that hover can preview. It stays a toggletip, because a Radix
-// Tooltip never opens on tap and techs read this on phones and tablets:
-//
+// A popover that hover can preview. It stays a toggletip, because a Radix Tooltip never
+// opens on tap and techs read this on phones and tablets:
 //   mouse rests on the trigger    opens after HOVER_OPEN_MS, unpinned
 //   mouse leaves trigger and tip  an unpinned tip closes after HOVER_CLOSE_MS
 //   click, tap, Enter, Space      pins it open, or closes a pinned tip
@@ -19,12 +17,9 @@ import { MaterialSymbol } from "@/components/ui/material-symbol";
 //   focus alone                   does nothing; the tip is read via describedby
 //   another tip opens             this one closes (one open app-wide)
 //
-// The tip is rendered straight on the Radix primitives, not through the shared
-// `PopoverContent`: that wrapper carries tw-animate exit, zoom and slide classes
-// that tailwind-merge can't reliably strip, and the Enter-Only Rule forbids an
-// exit animation here. Don't route this back through it, and don't restyle the
-// shared popover to suit the tip.
-// =============================================================================
+// The tip is built on the Radix primitives, not the shared `PopoverContent`: that wrapper
+// carries exit, zoom and slide classes tailwind-merge cannot reliably strip, and the
+// Enter-Only Rule forbids an exit animation here.
 
 /** Hover intent before a preview opens, so crossing a form doesn't flicker tips. */
 const HOVER_OPEN_MS = 300;
@@ -232,7 +227,7 @@ export function HintIcon({ label, children, tone = "info" }: HintIconProps) {
           onPointerLeave={handlePointerLeave}
           className={cn(
             "z-50 w-auto max-w-[min(18rem,var(--radix-popover-content-available-width))] origin-(--radix-popover-content-transform-origin)",
-            "rounded-field border bg-popover px-3.5 py-2.5 text-[0.8125rem] leading-5 text-pretty text-popover-foreground shadow-lg outline-hidden",
+            "rounded-field border bg-popover px-3 py-2 text-[0.8125rem] leading-5 text-pretty text-popover-foreground shadow-lg outline-hidden",
             // Enter only: fade, 0.96 to 1 and a 4px rise toward the trigger.
             // Closing is instant. Reduced motion keeps the fade alone. The
             // animation is gated on the open state on purpose: Radix Presence

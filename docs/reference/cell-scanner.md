@@ -136,7 +136,7 @@ On the sweep the link takes `shortLabel` ("Neighbors", `cell_scanner.run.link_ne
 
 The calculator's anchor carries the same component in the same slot, pointing at the full sweep — and it passes **no** `blockedReason`, because nothing runs there to block it.
 
-The link is blocked while a run is in flight on that route, because the [scan singleton](#the-scan-singleton-one-flock-two-routes) would refuse the second scan with `other_scan_running` anyway. It is blocked with `aria-disabled` and a tooltip carrying the reason, **never** with `disabled`: a disabled button is not focusable and receives no pointer events, so the reason would be unreachable by exactly the users who most need it (DESIGN.md > The State-Honesty Rule).
+The link is blocked while a run is in flight on that route, because the [scan singleton](#the-scan-singleton-one-flock-two-routes) would refuse the second scan with `other_scan_running` anyway. It is blocked with `aria-disabled` and a tooltip carrying the reason, **never** with `disabled`: a disabled button is not focusable and receives no pointer events, so the reason would be unreachable by exactly the users who most need it (`../../../../docs/product/DESIGN.md` > The State-Honesty Rule).
 
 > ℹ️ **The block is keyed on the route's OWN posture, not on the singleton.** A sweep running on the other route is not observable from here — there is no cross-scan status endpoint, and polling the sibling's status file to find out would add a request per second to a modem that is deliberately busy. So the link stays enabled during the other route's run and the refusal is reported at the far end, by the hook, with copy that names the wait. Closing that gap needs a transport change, not a UI one.
 
@@ -220,7 +220,7 @@ The success body **dropped its `pid` field** (`{"success": true, "pid": N}` → 
 
 `/run` is tmpfs, so no flag survives a reboot. The shell readers count it only when it is root-owned, a regular file and one link (`qm_long_flag_up` in `scripts/usr/lib/qmanager/qlog.sh`); a planted file no longer pauses them.
 
-> ⚠️ WARNING: `qmanager_cell_scanner` must not write the flag itself. It used to `: > "$LONG_FLAG"` before calling `qcmd`, and that early write made a short command that was already running abandon its reply and fail. The worker now only calls `qcmd 'AT+QSCAN=3,1'`. Verified on the RM520N-GL (`61368cd2`, 2026-10-31): during a UI scan the flag was `0:0` 0644 for the length of the sweep, the poller reported `scan_in_progress`, and nothing appeared in `/tmp`.
+> ⚠️ WARNING: `qmanager_cell_scanner` must not write the flag itself. It used to `: > "$LONG_FLAG"` before calling `qcmd`, and that early write made a short command that was already running abandon its reply and fail. The worker now only calls `qcmd 'AT+QSCAN=3,1'`. Verified on the RM520N-GL (`<rm520n-unit>`, 2026-10-31): during a UI scan the flag was `0:0` 0644 for the length of the sweep, the poller reported `scan_in_progress`, and nothing appeared in `/tmp`.
 
 **The neighbour worker does not raise the flag, and this is deliberate.** `AT+QENG="neighbourcell"` is not a long command, so the broker does not raise it either. A ~2 s hold does not warrant parking the watchdog: the poller would drop a cycle and the watchdog would skip a tier for an operation shorter than the poller's own cadence. Do not add `QENG` to the long-command list "for symmetry".
 
@@ -324,7 +324,7 @@ The anchor's right column (`calc-readout.tsx`) is a **horizontal** rail (`CALC_R
 
 **Three states, three distinct glyphs**: `tune` when nothing has been calculated, `graphic_eq` for a resolved frequency on **either** radio, `error` for a failure. Idle and resolved share the rail's layout but never its glyph or tone.
 
-`READOUT_DISC.lte` (`bg-lte-container`) and `.nr` (`bg-primary-container`) are **IDENTITY fills, not status roles** — they say which radio family owns the answer. Per DESIGN.md's Identity-Chip Rule that meaning has to be carried non-chromatically too, and it is: the `NetworkTypeBadge` and the band label directly beside the disc say "NR" and "n78" in words.
+`READOUT_DISC.lte` (`bg-lte-container`) and `.nr` (`bg-primary-container`) are **IDENTITY fills, not status roles** — they say which radio family owns the answer. Per `../../../../docs/product/DESIGN.md`'s Identity-Chip Rule that meaning has to be carried non-chromatically too, and it is: the `NetworkTypeBadge` and the band label directly beside the disc say "NR" and "n78" in words.
 
 The frequency is `READOUT.FIGURE` at **40px** — a frequency runs to seven characters (`3489.42`) and still has to leave room, on the same row, for the identity block (`Tag` + band label + caption) pinned to the rail's opposite edge with `ms-auto`. The unit is a separate node at label size, so "MHz" does not shout as loudly as the number.
 
@@ -414,7 +414,7 @@ Two smaller rules the coordinator holds:
 
 ## Machine voice on this surface
 
-Since 2026-10-06 the scan tables follow the amended Machine-Voice Rule (DESIGN.md > Typography): mono is for a string compared character by character, not for any value that happens to be numeric. Module-level `IDENT` in `shapes.ts` is `text-[13px] tabular-nums` with **no** `font-mono`, and `TABLE.IDENT` aliases it for band, EARFCN, PCI, Cell ID, TAC, the neighbour channel, the MCC/MNC tooltip and the lock dialog's identifier line. `FIGURE` (`tabular-nums`) carries the readings — RSRP, RSRQ, SINR, RSSI, bandwidth. Counts (`TOOLBAR.COUNT`, `TABLE_NOTE.TALLY`, `LEDGER.SUMMARY_FIG_NUM`, `LEDGER.CELLS`, `LEDGER.DBM_VALUE`) are interface-font `tabular-nums` too.
+Since 2026-10-06 the scan tables follow the amended Machine-Voice Rule (`../../../../docs/product/DESIGN.md` > Typography): mono is for a string compared character by character, not for any value that happens to be numeric. Module-level `IDENT` in `shapes.ts` is `text-[13px] tabular-nums` with **no** `font-mono`, and `TABLE.IDENT` aliases it for band, EARFCN, PCI, Cell ID, TAC, the neighbour channel, the MCC/MNC tooltip and the lock dialog's identifier line. `FIGURE` (`tabular-nums`) carries the readings — RSRP, RSRQ, SINR, RSSI, bandwidth. Counts (`TOOLBAR.COUNT`, `TABLE_NOTE.TALLY`, `LEDGER.SUMMARY_FIG_NUM`, `LEDGER.CELLS`, `LEDGER.DBM_VALUE`) are interface-font `tabular-nums` too.
 
 Mono survives in exactly two places on the scanning routes, both opaque strings:
 
@@ -423,7 +423,7 @@ Mono survives in exactly two places on the scanning routes, both opaque strings:
 
 The calculator's `CALC_IDENT` is the same string as `IDENT`, kept as a separate constant (see [The calculator takes the anchor, not the run](#the-calculator-takes-the-anchor-not-the-run)).
 
-Every count on this surface must be assembled by the i18n layer's plural machinery, never by a JS ternary — the table's row count, the four tier tallies, the verdict, the ledger's unit words and its "N more providers" row. The incumbent hardcoded `filtered === 1 ? "cell" : "cells"` in *both* copies, which is wrong in four of the five shipped locales before a translator ever sees it. That is also why the tally is a **list of separate strings** rather than one sentence: one plural rule cannot carry four independent counts, and the No-Dot-Separator Rule bans the `·` that would otherwise glue them (DESIGN.md > Named Rules).
+Every count on this surface must be assembled by the i18n layer's plural machinery, never by a JS ternary — the table's row count, the four tier tallies, the verdict, the ledger's unit words and its "N more providers" row. The incumbent hardcoded `filtered === 1 ? "cell" : "cells"` in *both* copies, which is wrong in four of the five shipped locales before a translator ever sees it. That is also why the tally is a **list of separate strings** rather than one sentence: one plural rule cannot carry four independent counts, and the No-Dot-Separator Rule bans the `·` that would otherwise glue them (`../../../../docs/product/DESIGN.md` > Named Rules).
 
 ## The posture chip is gone
 
@@ -472,7 +472,7 @@ Rules that follow:
 
 ### The morph
 
-The growth from launch bar to ledger is a real container morph, not a swap: `HERO_MORPH` (`shapes.ts`) is a `grid-template-rows: 0fr → 1fr` wrapper over an `overflow-hidden` clip, so the card grows to whatever the body measures rather than animating toward a guessed pixel height. It runs on `--duration-emphasized` / `--ease-emphasized`, because DESIGN.md files container size and shape changes there. Both routes take it since 2026-10-06; the neighbour route used to opt out on the grounds that a two-second read would make the grow look like jitter, and the adoption overruled that.
+The growth from launch bar to ledger is a real container morph, not a swap: `HERO_MORPH` (`shapes.ts`) is a `grid-template-rows: 0fr → 1fr` wrapper over an `overflow-hidden` clip, so the card grows to whatever the body measures rather than animating toward a guessed pixel height. It runs on `--duration-emphasized` / `--ease-emphasized`, because `../../../../docs/product/DESIGN.md` files container size and shape changes there. Both routes take it since 2026-10-06; the neighbour route used to opt out on the grounds that a two-second read would make the grow look like jitter, and the adoption overruled that.
 
 Four details that are easy to undo by accident:
 
